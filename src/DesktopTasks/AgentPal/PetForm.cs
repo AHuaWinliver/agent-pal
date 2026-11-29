@@ -1671,7 +1671,7 @@ namespace AgentPal
                 }
                 string filename=batch?Environment.GetEnvironmentVariable("ComSpec")??"cmd.exe":command;
                 string nativeArguments=batch?"/d /v:off /s /c \"\""+command+"\" %AGENT_PAL_QUICK_ARGUMENTS%\"":arguments;
-                quickSetup="$native=New-Object Diagnostics.ProcessStartInfo; $native.FileName='"+filename.Replace("'","''")+"'; $native.UseShellExecute=$false; $native.Arguments=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Convert.ToBase64String(Encoding.UTF8.GetBytes(nativeArguments))+"')); "+
+                quickSetup="$native=New-Object Diagnostics.ProcessStartInfo; $native.WorkingDirectory='"+literalDirectory+"'; $native.FileName='"+filename.Replace("'","''")+"'; $native.UseShellExecute=$false; $native.Arguments=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Convert.ToBase64String(Encoding.UTF8.GetBytes(nativeArguments))+"')); "+
                     (batch?"$native.EnvironmentVariables['AGENT_PAL_QUICK_ARGUMENTS']=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Convert.ToBase64String(Encoding.UTF8.GetBytes(arguments.Replace("\\\"","\"\"")))+"')); ":"");
                 invoke="$child=[Diagnostics.Process]::Start($native); $child.WaitForExit(); $global:LASTEXITCODE=$child.ExitCode; if($child.ExitCode -ne 0){throw ('Claude exit code: '+$child.ExitCode)}";
             }

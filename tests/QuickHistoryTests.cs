@@ -60,7 +60,7 @@ internal static class QuickHistoryTests
             var tty=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(proof));
             Check(!String.IsNullOrEmpty(Convert.ToString(tty["Terminal"]))&&!(bool)tty["Input"]&&!(bool)tty["Output"]&&(int)tty["Columns"]>0,"WT_SESSION, native input/output and console dimensions are available");
             Check(((System.Collections.IList)tty["Args"])[0].ToString()=="预设词\n检查当前项目","preset and task retain a single line break in native argv");
-            Check((string)tty["Cwd"]==folder,"folder shortcut retains its Unicode working directory");
+            Check((string)tty["Cwd"]==folder,"folder shortcut retains its Unicode working directory: expected "+folder+", actual "+tty["Cwd"]);
             Check(VirtualDesktopService.FindTaskTerminalWindow("AgentPalQuick-"+run.Id)!=IntPtr.Zero,"live task has its own identifiable Terminal window");
             QuickTaskRunStore.Open(run);
             Check(!File.Exists(QuickTaskRunStore.Log(run)+".exit"),"open live history activates existing Terminal without starting another session");
