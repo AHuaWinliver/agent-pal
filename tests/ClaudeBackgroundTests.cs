@@ -83,9 +83,11 @@ internal static class ClaudeBackgroundTests
                     Require(restored.Status == "running" && restored.BackgroundJobId == run.BackgroundJobId, "restart reload preserves detached job and its identity");
                 }
                 File.WriteAllText(statePath + ".logs", "中文后台回复 ✅ 😊\n需要你确认权限。", new UTF8Encoding(false));
-                Require(Until(delegate { return run.Transcript.Contains("中文后台回复"); }, 10000), "owned recent logs and emoji update history after console closed");
+                var cliRows=json.DeserializeObject(BackgroundTaskSupervisor.Query(Assembly.GetExecutingAssembly().Location,"agents --json --all",fixtureDirectory,settingsPath)) as object[];
+                Require(BackgroundTaskSupervisor.FindSession(cliRows,run.BackgroundJobName,run.BackgroundJobId)!=null,"independent native CLI query discovers the scheduled background session");
                 state["state"] = "done"; state["status"] = "idle"; Write(statePath, state);
                 Require(Until(delegate { return run.Status == "success"; }, 10000), "done session completes only after authoritative CLI state");
+                Require(!run.Transcript.Contains("中文后台回复")&&String.IsNullOrEmpty(run.BackgroundOutput)&&!File.Exists(Path.Combine(root,"logs-was-called")),"AgentPal records status and CLI identity without collecting the native conversation");
                 List<ActivityRecord> activities = (List<ActivityRecord>)Field(pet, "activities");
                 Require(activities.Count == 0 && !((ReplyBubbleForm)Field(pet, "replyBubble")).Visible, "native Background output stays in task history");
                 Require(!File.Exists(log + ".settings.json") && File.Exists(settingsPath), "completed job clears generated settings and preserves the user's file");
@@ -155,6 +157,7 @@ internal static class ClaudeBackgroundTests
         }
         if (args[0] == "logs")
         {
+            File.WriteAllText(Path.Combine(root,"logs-was-called"),"unexpected log collection");
             foreach (string file in Directory.GetFiles(root, "agent-pal-bg-*.json"))
                 if ((string)Read(file)["id"] == args[1]) { Console.WriteLine(File.Exists(file + ".logs") ? File.ReadAllText(file + ".logs") : "正在执行中文后台任务 ✅"); return 0; }
             return 1;

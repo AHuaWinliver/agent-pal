@@ -7,7 +7,7 @@ The native extension adds **Send Agent Pal task** to Windows 11's main context m
 ## Enable
 
 1. Install a build that includes the `shell` component.
-2. Open **Default settings → General → Manage folder quick tasks…**.
+2. Open **Folder quick tasks** from the companion menu, directly below **Events and Agent collaboration**.
 3. Select **Show in the Windows 11 main menu**, choose menu locations and companion bindings, then save.
 4. Complete any required system approval. The app registers the identity package and checks the native command's title, icon and enabled state before reporting success.
 

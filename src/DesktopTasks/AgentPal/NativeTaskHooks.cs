@@ -138,6 +138,11 @@ namespace AgentPal
                             string streamed = File.Exists(log + ".reply") ? File.ReadAllText(log + ".reply", Encoding.UTF8) : "";
                             if (reply.Length > 0 && !streamed.EndsWith(reply, StringComparison.Ordinal))
                                 output = reply.StartsWith(streamed, StringComparison.Ordinal) ? reply.Substring(streamed.Length) : reply;
+                            if(failed)
+                            {
+                                string error=Text(payload,"error");if(error.Length==0)error=Text(payload,"error_details");
+                                if(error.Length>0)output+="\r\n[执行失败] "+UiText.TailCodeUnits(error,4000)+"\r\n";
+                            }
                             output += "\r\n[本轮结束，仍可在原生 CLI 中继续对话]\r\n";
                         }
                         else if (eventName == "SessionEnd") { status = "Claude CLI 会话已退出"; reaction = "Stop"; }

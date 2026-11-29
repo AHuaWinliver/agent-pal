@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="art/branding/agentpal-mark.png" alt="AgentPal AP icon with its terminal spirit" width="96">
 <br><br>
@@ -142,7 +142,7 @@ Conversations stay grouped by companion, including proactive messages. Scheduled
 
 Drop files and folders onto the companion, review the selected paths and confirm your request. The **On this day** action is available in the new-conversation footer. Optional proactive messages join the same companion's conversation.
 
-[Chat and interaction guide →](docs/CHAT-UI.md)
+[Chat and interaction guide →](docs/CHAT-UI.md) · [Illustrated user guide →](docs/USER-GUIDE.md)
 
 ## A setup for each pal
 

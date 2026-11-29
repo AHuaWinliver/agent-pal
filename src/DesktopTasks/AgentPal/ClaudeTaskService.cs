@@ -435,7 +435,7 @@ namespace AgentPal
         internal static string RunModeLabel(string value)
         {
             string mode = NormalizeRunMode(value);
-            return mode == "claude-background" ? "Claude BG" : mode == "interactive-terminal" ? "CLI·终端" : mode == "interactive-powershell" ? "CLI·PS" : mode == "terminal" ? "终端" : mode == "powershell" ? "PowerShell" : "后台";
+            return mode == "claude-background" ? "Claude BG" : mode == "interactive-terminal" ? "CLI·终端" : mode == "interactive-powershell" ? "CLI·终端（兼容）" : mode == "terminal" ? "终端" : mode == "powershell" ? "终端输出（兼容）" : "后台";
         }
 
         internal static bool IsInteractiveMode(string value) { return NormalizeRunMode(value).StartsWith("interactive-", StringComparison.Ordinal); }

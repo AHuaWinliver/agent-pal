@@ -49,6 +49,10 @@ internal static class InstallerConfigurationTests
                 Check(features.Count==4&&features[0]!=null&&features[1]!=null&&features[2]!=null&&features[3]!=null,"installer embeds four real feature screenshots alongside the six-companion overview");
                 foreach (Array clip in clips) Check(clip.Length == 24, "preview uses the complete 24-frame original artwork sequence");
                 var mark=(PictureBox)window.Controls.Find("AgentPalMark",true)[0];
+                string expectedVersion=assembly.GetName().Version.ToString(3);
+                var versionLabel=window.Controls.Find("InstallerVersion",true)[0];
+                Check(versionLabel.Text=="v"+expectedVersion&&window.Text.Contains(expectedVersion),"installer header and title show the version from build metadata");
+                Check(versionLabel.Parent.Name=="InstallerBrand"&&versionLabel.Parent.ClientRectangle.Contains(versionLabel.Bounds),"visible version line is inside the brand region without logo clipping");
                 Check(mark.Image!=null&&mark.Image.Width==1254,"installer displays the approved full-resolution product logo beside its wordmark");
                 using(var resource=assembly.GetManifestResourceStream("AgentPal.Brand.Mark.png"))
                 using(var hash=System.Security.Cryptography.SHA256.Create())

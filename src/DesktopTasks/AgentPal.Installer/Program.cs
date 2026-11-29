@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -17,15 +17,15 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle(AgentPal.StartupRegistration.DisplayName + " 安装程序")]
 [assembly: AssemblyProduct(AgentPal.StartupRegistration.DisplayName)]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.10.0")]
+[assembly: AssemblyFileVersion("1.0.10.0")]
 
 namespace AgentPal.Installer
 {
     internal static class Program
     {
         internal const string AppName = AgentPal.StartupRegistration.DisplayName;
-        internal const string Version = "1.0.0";
+        internal const string Version = "1.0.10";
         private const string InstallRegistry = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
         private const string LegacyExe = "OrbitPet.exe";
         internal static string InstallDirectory = ResolveInstallDirectory();

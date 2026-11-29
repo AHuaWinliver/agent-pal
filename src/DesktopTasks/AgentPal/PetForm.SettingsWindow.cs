@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -21,12 +21,17 @@ namespace AgentPal
                 Icon = AppIcon.WindowIcon, Font = UiText.Font(9.5f), BackColor = Color.FromArgb(250, 250, 248) };
             if (Environment.GetEnvironmentVariable("AGENT_PAL_TEST_MODE") == "1")
             { window.StartPosition = FormStartPosition.Manual; window.Location = new Point(SystemInformation.VirtualScreen.Right + 80, 0); }
+            window.TitlePinEnabled=true;
             defaultSettingsWindow = window;
             var tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(12, 8) };
             var general = SettingsPage(tabs, "General");
             var profilesPage = SettingsPage(tabs, "Agent");
             var appearance = SettingsPage(tabs, "Appearance");
             var behavior = SettingsPage(tabs, "Behavior");
+            var shortcuts=SettingsPage(tabs,"快捷任务");
+            var preset=new ChineseInputTextBox{Name="DefaultQuickTaskPreset",Text=QuickTaskLaunch.DefaultPreset,Multiline=true,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,MaxLength=2000,Width=570,Height=200};
+            SettingsRow(shortcuts,"默认预设词（可留空）",preset);
+            SettingsRow(shortcuts,"预设词与任务命令之间仅换行一次，一起明文发送。",new Label{AutoSize=true,Text=""});
             var language = new ComboBox { Name = "InterfaceLanguage", DropDownStyle = ComboBoxStyle.DropDownList, Width = 250 };
             language.Items.AddRange(new object[] { "English", "简体中文" });
             language.SelectedIndex = UiLanguage.IsEnglish ? 0 : 1;
@@ -39,9 +44,6 @@ namespace AgentPal
             window.Disposed+=delegate{integrationTip.Dispose();};
             var work = new TextBox { Name = "DefaultWorkingDirectory", Text = promptForm.WorkingDirectory, Width = 350 };
             SettingsRow(general, "Default Claude working directory", SettingsPicker(work, true, false));
-            var quickCommands=new Button {Text=UiLanguage.Text("管理右键快捷任务…"),AutoSize=true,Margin=new Padding(12)};
-            quickCommands.Click+=delegate{try{using(var dialog=new QuickCommandsForm())dialog.ShowDialog(window);}catch(Exception error){MessageBox.Show(window,error.Message,Program.ProductName);}};
-            general.Controls.Add(quickCommands);
             var visibility = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
             visibility.Items.AddRange(new object[] { UiLanguage.Text("All virtual desktops"), UiLanguage.Text("Desktop 1 only") });
             visibility.SelectedIndex = desktopScope == "first" ? 1 : 0;
@@ -108,9 +110,10 @@ namespace AgentPal
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 58, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(12) };
             var apply = new Button { Name = "ApplySettings", Text = UiLanguage.Text("Apply"), AutoSize = true, Height = 32 };
-            var cancel = new Button { Text = UiLanguage.Text("Cancel"), AutoSize = true, Height = 32 };
+            var confirm = new Button { Name = "ConfirmSettings", Text = UiLanguage.Text("确定"), AutoSize = true, Height = 32 };
+            var cancel = new Button { Name = "CancelSettings", Text = UiLanguage.Text("Cancel"), AutoSize = true, Height = 32 };
             cancel.Click += delegate { window.Close(); };
-            apply.Click += delegate
+            Func<bool> save = delegate
             {
                 try
                 {
@@ -123,11 +126,14 @@ namespace AgentPal
                     }
                     draft.MonitorExternalSessions = monitor.Checked;
                     draft.Save();
-                    integrationPreferences.ClaudeExecutablePath = draft.ClaudeExecutablePath;
-                    integrationPreferences.ClaudeSettingsPath = draft.ClaudeSettingsPath;
-                    integrationPreferences.CharacterClaudeExecutables = draft.CharacterClaudeExecutables;
-                    integrationPreferences.CharacterClaudeSettings = draft.CharacterClaudeSettings;
-                    integrationPreferences.MonitorExternalSessions = draft.MonitorExternalSessions;
+                    QuickTaskPresetStore.Save(preset.Text);
+                    // Further edits belong to this window's draft until the next Apply.
+                    var saved = new JavaScriptSerializer().Deserialize<IntegrationPreferences>(new JavaScriptSerializer().Serialize(draft));
+                    integrationPreferences.ClaudeExecutablePath = saved.ClaudeExecutablePath;
+                    integrationPreferences.ClaudeSettingsPath = saved.ClaudeSettingsPath;
+                    integrationPreferences.CharacterClaudeExecutables = saved.CharacterClaudeExecutables;
+                    integrationPreferences.CharacterClaudeSettings = saved.CharacterClaudeSettings;
+                    integrationPreferences.MonitorExternalSessions = saved.MonitorExternalSessions;
                     if (startup.Checked != IsStartupEnabled()) SetStartup(startup.Checked);
                     TopMost = onTop.Checked; dockOpacityPercent = (int)dock.Value; trailOpacity = (float)trail.Value / 100;
                     reduceMotion = reduced.Checked;
@@ -144,11 +150,16 @@ namespace AgentPal
                     if (reduceMotion) CancelWander();
                     UiLanguage.Set(language.SelectedIndex == 1 ? "zh-CN" : "en");
                     SavePreferences(); RefreshPetVisual();
-                    window.Close();
+                    dirty.Clear();
+                    return true;
                 }
                 catch (Exception error) { MessageBox.Show(window, UiLanguage.Text(error.Message), UiLanguage.Text("Settings were not saved"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                return false;
             };
-            buttons.Controls.Add(apply); buttons.Controls.Add(cancel);
+            apply.Click += delegate { save(); };
+            confirm.Click += delegate { if(save())window.Close(); };
+            buttons.Controls.Add(apply); buttons.Controls.Add(cancel); buttons.Controls.Add(confirm);
+            window.AcceptButton=confirm;window.CancelButton=cancel;
             window.Controls.Add(tabs); window.Controls.Add(buttons);
             window.FormClosed += delegate { if (defaultSettingsWindow == window) defaultSettingsWindow = null; };
             window.Show(this);

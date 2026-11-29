@@ -34,6 +34,14 @@ namespace AgentPal
             TrimMessages();
         }
         internal readonly List<ChatMessage> Messages=new List<ChatMessage>();
+        internal void MarkStoppedByUser()
+        {
+            string notice=UiLanguage.Text("本次回复已由你结束。"),process=null;
+            if(Messages.Count>0&&Messages[Messages.Count-1].Role=="assistant"&&String.IsNullOrEmpty(Messages[Messages.Count-1].Text))
+            {process=Messages[Messages.Count-1].Process;Messages.RemoveAt(Messages.Count-1);}
+            Messages.Add(new ChatMessage {Role="notice",Speaker="AgentPal",CharacterId=CharacterId,Text=notice,Process=process});
+            Output=(Output??"")+"\r\n[AgentPal] "+notice+"\r\n";TrimMessages();
+        }
         internal void StartConversation(string prompt)
         { if(Messages.Count==0)Messages.Add(new ChatMessage {Role="user",Text=UiText.Normalize(prompt)}); }
         internal void AppendUserPrompt(string prompt)
@@ -71,6 +79,17 @@ namespace AgentPal
     internal sealed class ActivityTrayForm : AppWindow
     {
         private readonly ListBox list = new ListBox();
+        private readonly ComboBox companions = new ComboBox();
+        private readonly List<ActivityRecord> allActivities = new List<ActivityRecord>();
+        private readonly Dictionary<string,ActivityRecord> selections = new Dictionary<string,ActivityRecord>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string,Image> portraits = new Dictionary<string,Image>(StringComparer.OrdinalIgnoreCase);
+        private sealed class CompanionGroup
+        {
+            internal string Id; internal int Count, Unread;
+            public override string ToString(){return CompanionName(Id)+" · "+Count;}
+        }
+        private static string CompanionName(string id){return String.IsNullOrEmpty(id)?(UiLanguage.IsEnglish?"External Claude sessions":"外部 Claude 会话"):TaskPresentation.Owner(id);}
+        private static string OwnerKey(ActivityRecord record){return record.CharacterId??"";}
         private readonly UnicodeRichTextBox details = new UnicodeRichTextBox();
         private readonly ChatConversationView conversation=new ChatConversationView(true);
         private readonly Timer renderTimer=new Timer {Interval=120};
@@ -88,10 +107,13 @@ namespace AgentPal
         private bool pinnedOpen;
         internal event Action ActivityViewed;
         internal event Func<ActivityRecord, string, bool> ReplySubmitted;
+        internal Func<ActivityRecord,bool> CanStopReply;
+        internal event Func<ActivityRecord,bool> StopReplyRequested;
         internal event Action HeaderDragStarted;
         internal event Func<Point,Point> HeaderDragLocationRequested;
         internal event Action HeaderDragFinished;
         internal event Action<Point> CompanionPositionRequested;
+        internal Func<bool> PreserveCompanionPosition;
         private Control capturedHeader;
         private bool headerArmed,headerMoving;
         private Point headerPointer,headerOrigin;
@@ -125,13 +147,20 @@ namespace AgentPal
             close.Click += delegate { Dismiss(); };
             var historyButton=new Button {Text="会话 ▾",FlatStyle=FlatStyle.Flat,BackColor=BackColor,ForeColor=Color.FromArgb(74,96,82),Location=new Point(504,13),Size=new Size(77,28),Anchor=AnchorStyles.Top|AnchorStyles.Right,Cursor=Cursors.Hand};historyButton.FlatAppearance.BorderSize=0;
 
+            companions.Name="ActivityCompanion";companions.DropDownStyle=ComboBoxStyle.DropDownList;
+            companions.DrawMode=DrawMode.OwnerDrawFixed;companions.ItemHeight=34;companions.MaxDropDownItems=8;
+            companions.Bounds=new Rectangle(14,52,612,40);companions.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+            companions.BackColor=Color.FromArgb(247,249,246);companions.AccessibleName=UiLanguage.IsEnglish?"Switch companion":"切换伙伴";
+            companions.DrawItem+=DrawCompanion;
+            companions.SelectedIndexChanged+=delegate {if(!updatingList)FilterActivities();};
+
             RoundedPanel listCard = new RoundedPanel { Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right,Radius = 15, BorderColor = Color.FromArgb(228, 228, 224), BackColor = Color.FromArgb(247, 247, 246), Location = new Point(14, 52), Size = new Size(612, 94) };
             list.BorderStyle = BorderStyle.None;
             list.BackColor = listCard.BackColor;
             list.ForeColor = Color.FromArgb(38, 38, 36);
             list.Font = UiText.Font(9f);
             list.DrawMode = DrawMode.OwnerDrawFixed;
-            list.ItemHeight = 38;
+            list.ItemHeight = 40;
             list.IntegralHeight = false;
             list.Location = new Point(8, 7);
             list.Size = new Size(596, 80);list.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
@@ -182,7 +211,8 @@ namespace AgentPal
             send.Size = new Size(42, 42);
             send.Cursor = Cursors.Hand;
             send.FlatAppearance.BorderSize = 0;
-            send.Click += delegate { SubmitReply(); };
+            send.Name="ConversationSendOrStop";
+            send.Click += delegate { var item=list.SelectedItem as ActivityRecord;if(item!=null&&CanStopReply!=null&&CanStopReply(item)){if(StopReplyRequested!=null)StopReplyRequested(item);UpdateReplyState();}else SubmitReply(); };
             tips.SetToolTip(send, "回复（Enter）");
             replyCard.Controls.Add(reply);
             replyCard.Controls.Add(replyPlaceholder);
@@ -196,8 +226,9 @@ namespace AgentPal
             Controls.Add(detailsCard);
             Controls.Add(replyCard);
             Controls.Add(historyButton);
+            Controls.Add(companions);
             listCard.Visible=false;
-            Action arrangeCards=delegate {int top=historyExpanded?156:52;replyCard.Top=ClientSize.Height-82;detailsCard.Top=top;detailsCard.Height=Math.Max(100,replyCard.Top-12-top);};
+            Action arrangeCards=delegate {listCard.Top=104;int top=historyExpanded?208:104;replyCard.Top=ClientSize.Height-82;detailsCard.Top=top;detailsCard.Height=Math.Max(100,replyCard.Top-12-top);};
             historyButton.Click+=delegate {historyExpanded=!historyExpanded;listCard.Visible=historyExpanded;arrangeCards();};
             FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
@@ -233,7 +264,36 @@ namespace AgentPal
 
         internal void SetActivities(IList<ActivityRecord> activities)
         {
+            string selectedId=companions.SelectedItem==null?null:((CompanionGroup)companions.SelectedItem).Id;
+            allActivities.Clear();allActivities.AddRange(activities);
+            var groups=new List<CompanionGroup>();
+            foreach(ActivityRecord activity in activities)
+            {
+                string id=OwnerKey(activity);var group=groups.Find(g=>String.Equals(g.Id,id,StringComparison.OrdinalIgnoreCase));
+                if(group==null){group=new CompanionGroup {Id=id};groups.Add(group);}group.Count++;if(activity.Unread)group.Unread++;
+            }
+            var order=new List<string>();foreach(PetCharacter character in PetCharacter.Available)order.Add(character.Id);
+            groups.Sort(delegate(CompanionGroup a,CompanionGroup b){int x=order.FindIndex(id=>String.Equals(id,a.Id,StringComparison.OrdinalIgnoreCase)),y=order.FindIndex(id=>String.Equals(id,b.Id,StringComparison.OrdinalIgnoreCase));if(x<0)x=Int32.MaxValue;if(y<0)y=Int32.MaxValue;return x!=y?x.CompareTo(y):StringComparer.OrdinalIgnoreCase.Compare(a.Id,b.Id);});
+            bool same=companions.Items.Count==groups.Count;
+            if(same)for(int i=0;i<groups.Count;i++)if(!String.Equals(((CompanionGroup)companions.Items[i]).Id,groups[i].Id,StringComparison.OrdinalIgnoreCase)){same=false;break;}
+            updatingList=true;
+            if(!same){companions.Items.Clear();foreach(var group in groups)companions.Items.Add(group);}
+            else for(int i=0;i<groups.Count;i++){var group=(CompanionGroup)companions.Items[i];group.Count=groups[i].Count;group.Unread=groups[i].Unread;}
+            int selected=groups.FindIndex(g=>String.Equals(g.Id,selectedId,StringComparison.OrdinalIgnoreCase));
+            if(!same)companions.SelectedIndex=selected>=0?selected:groups.Count>0?0:-1;
+            updatingList=false;companions.Enabled=groups.Count>0;companions.Invalidate();
+            FilterActivities();
+            foreach(ActivityRecord key in new List<ActivityRecord>(drafts.Keys))if(!activities.Contains(key))drafts.Remove(key);
+            foreach(string id in new List<string>(selections.Keys))if(!activities.Contains(selections[id]))selections.Remove(id);
+        }
+
+        private void FilterActivities()
+        {
+            var group=companions.SelectedItem as CompanionGroup;
+            var activities=allActivities.FindAll(a=>group!=null&&String.Equals(OwnerKey(a),group.Id,StringComparison.OrdinalIgnoreCase));
             ActivityRecord selected = list.SelectedItem as ActivityRecord;
+            ActivityRecord remembered;
+            if(group!=null&&selections.TryGetValue(group.Id,out remembered))selected=remembered;
             bool same=list.Items.Count==activities.Count;
             if(same)for(int i=0;i<activities.Count;i++)if(!Object.ReferenceEquals(list.Items[i],activities[i])){same=false;break;}
             if(same){list.Invalidate();QueueRender();return;}
@@ -245,24 +305,24 @@ namespace AgentPal
             updatingList=false;
             if (list.Items.Count == 0)
             {
-                conversation.Present(null);
-                emptyDetails.Visible = true;
-                UpdateReplyState();
+                SaveDraft(null);RenderSelected();
                 return;
             }
             int selectedIndex = selected == null ? -1 : list.Items.IndexOf(selected);
             if (Visible) list.SelectedIndex = selectedIndex >= 0 ? selectedIndex : 0;
-            foreach(ActivityRecord key in new List<ActivityRecord>(drafts.Keys))if(!activities.Contains(key))drafts.Remove(key);
             QueueRender();
         }
 
-        internal void ShowNear(Rectangle petBounds, bool activate = true)
+        private bool fixedAnchor;
+        internal void ShowNear(Rectangle petBounds, bool activate = true,bool keepPet=false)
         {
             if(HeaderDragInProgress)return;
             if(activate) pinnedOpen = true;
             Rectangle area = Screen.FromRectangle(petBounds).WorkingArea;
-            ChatAnchorLayout layout=ChatAnchorLayout.Below(petBounds,new Size(640,650),area);
-            if(activate && CompanionPositionRequested!=null)CompanionPositionRequested(layout.Pet.Location);
+            if(activate)fixedAnchor=keepPet;
+            bool preserve=fixedAnchor||(PreserveCompanionPosition!=null&&PreserveCompanionPosition());
+            ChatAnchorLayout layout=preserve?ChatAnchorLayout.NearFixed(petBounds,new Size(640,650),area):ChatAnchorLayout.Below(petBounds,new Size(640,650),area);
+            if(activate && !preserve && CompanionPositionRequested!=null)CompanionPositionRequested(layout.Pet.Location);
             ClientSize=layout.Dialog.Size;
             Location=layout.Dialog.Location;
             if(!activate)return;
@@ -322,9 +382,14 @@ namespace AgentPal
         internal void SelectActivity(ActivityRecord activity)
         {
             if (activity == null) return;
+            SelectCompanion(OwnerKey(activity));
             int index = list.Items.IndexOf(activity);
             if (index >= 0) list.SelectedIndex = index;
         }
+        internal void SelectCompanion(string id)
+        {for(int i=0;i<companions.Items.Count;i++)if(String.Equals(((CompanionGroup)companions.Items[i]).Id,id??"",StringComparison.OrdinalIgnoreCase)){companions.SelectedIndex=i;return;}}
+        private void SaveDraft(ActivityRecord item)
+        {if(Object.ReferenceEquals(draftActivity,item))return;if(draftActivity!=null)drafts[draftActivity]=reply.Text;string draft;reply.Text=item!=null&&drafts.TryGetValue(item,out draft)?draft:"";draftActivity=item;}
 
         internal static string NormalizeOutput(string value)
         {
@@ -347,9 +412,10 @@ namespace AgentPal
             if(updatingList)return;
             ActivityRecord item = list.SelectedItem as ActivityRecord;
             if (item == null) return;
-            if(!Object.ReferenceEquals(draftActivity,item))
-            {if(draftActivity!=null)drafts[draftActivity]=reply.Text;string draft;reply.Text=drafts.TryGetValue(item,out draft)?draft:"";draftActivity=item;}
+            SaveDraft(item);selections[OwnerKey(item)]=item;
             item.Unread = false;
+            foreach(CompanionGroup group in companions.Items)if(String.Equals(group.Id,OwnerKey(item),StringComparison.OrdinalIgnoreCase))group.Unread=allActivities.FindAll(a=>a.Unread&&String.Equals(OwnerKey(a),group.Id,StringComparison.OrdinalIgnoreCase)).Count;
+            companions.Invalidate();
             RenderSelected();
             UpdateReplyState();
             list.Invalidate();
@@ -375,7 +441,7 @@ namespace AgentPal
         {
             ActivityRecord item = list.SelectedItem as ActivityRecord;
             string text = reply.Text.Trim();
-            if (item == null || item.State=="正在运行" || (!item.CharacterConversation && String.IsNullOrWhiteSpace(item.SessionId)) || text.Length == 0) return;
+            if (item == null || item.State=="正在运行" || item.State=="正在停止" || (!item.CharacterConversation && String.IsNullOrWhiteSpace(item.SessionId)) || text.Length == 0) return;
             Func<ActivityRecord, string, bool> handler = ReplySubmitted;
             if (handler != null && handler(item, text))
             {
@@ -389,7 +455,11 @@ namespace AgentPal
             ActivityRecord item = list.SelectedItem as ActivityRecord;
             bool canReply = item != null && (item.CharacterConversation || !String.IsNullOrWhiteSpace(item.SessionId));
             reply.Enabled = canReply;
-            send.Enabled = canReply && item.State!="正在运行"&&reply.Text.Trim().Length > 0;
+            bool canStop=item!=null&&CanStopReply!=null&&CanStopReply(item);
+            send.Text=canStop?"■":"↑";
+            send.Enabled = canStop || (canReply && item.State!="正在运行" && item.State!="正在停止" && reply.Text.Trim().Length > 0);
+            send.AccessibleName=UiLanguage.Text(canStop?"结束本次回复":"发送");
+            tips.SetToolTip(send,UiLanguage.Text(canStop?"结束本次回复":"发送（Enter）"));
             send.BackColor = send.Enabled ? Color.FromArgb(32, 33, 31) : Color.FromArgb(190, 190, 186);
             replyPlaceholder.Text = canReply ? "回复所选 Claude 会话…" : "该动态尚未取得会话 ID";
             replyPlaceholder.Visible = reply.TextLength == 0 && !reply.Focused;
@@ -409,7 +479,8 @@ namespace AgentPal
             {
                 using (SolidBrush marker = new SolidBrush(stateColor)) e.Graphics.FillEllipse(marker, e.Bounds.Left + 9, e.Bounds.Top + 16, 7, 7);
             }
-            Rectangle stateBounds = new Rectangle(e.Bounds.Left + 22, e.Bounds.Top + 10, 74, 22);
+            DrawPortrait(e.Graphics,OwnerKey(item),new Rectangle(e.Bounds.Left+18,e.Bounds.Top+4,30,30));
+            Rectangle stateBounds = new Rectangle(e.Bounds.Left + 56, e.Bounds.Top + 10, 74, 22);
             Rectangle timeBounds = new Rectangle(e.Bounds.Right - 56, e.Bounds.Top + 10, 46, 22);
             Rectangle titleBounds = new Rectangle(stateBounds.Right + 2, e.Bounds.Top + 10, timeBounds.Left - stateBounds.Right - 6, 22);
             using (Font stateFont = new Font(list.Font, FontStyle.Bold))
@@ -418,8 +489,27 @@ namespace AgentPal
             TextRenderer.DrawText(e.Graphics, item.Updated.ToString("HH:mm"), list.Font, timeBounds, Color.FromArgb(130, 130, 126), TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
         }
 
+        private void DrawCompanion(object sender,DrawItemEventArgs e)
+        {
+            if(e.Index<0||e.Index>=companions.Items.Count)return;
+            var group=(CompanionGroup)companions.Items[e.Index];e.DrawBackground();
+            DrawPortrait(e.Graphics,group.Id,new Rectangle(e.Bounds.Left+7,e.Bounds.Top+2,30,30));
+            string text=CompanionName(group.Id)+"   ·   "+group.Count+(UiLanguage.IsEnglish?" conversations":" 条动态");
+            if(group.Unread>0)text+=UiLanguage.IsEnglish?"   ·   "+group.Unread+" unread":"   ·   "+group.Unread+" 条未读";
+            TextRenderer.DrawText(e.Graphics,text,companions.Font,new Rectangle(e.Bounds.Left+46,e.Bounds.Top,e.Bounds.Width-50,e.Bounds.Height),e.ForeColor,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+            e.DrawFocusRectangle();
+        }
+        private void DrawPortrait(Graphics graphics,string id,Rectangle bounds)
+        {
+            Image portrait;
+            if(!portraits.TryGetValue(id,out portrait)){portrait=String.IsNullOrEmpty(id)?null:CompanionAvatar.Load(id,48);portraits[id]=portrait;}
+            if(portrait!=null)graphics.DrawImage(portrait,bounds);
+            else {using(var brush=new SolidBrush(Color.FromArgb(57,88,74)))graphics.FillEllipse(brush,bounds);TextRenderer.DrawText(graphics,"AI",Font,bounds,Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);}
+        }
+
         private static Color StateColor(string state)
         {
+            if(state=="已停止"||state=="正在停止")return Color.FromArgb(112,115,110);
             if (String.Equals(state, "需要输入", StringComparison.Ordinal)) return Color.FromArgb(176, 105, 28);
             if (String.Equals(state, "受阻", StringComparison.Ordinal)) return Color.FromArgb(185, 66, 60);
             if (String.Equals(state, "正在运行", StringComparison.Ordinal)) return Color.FromArgb(49, 103, 190);
@@ -432,6 +522,6 @@ namespace AgentPal
             Region = new Region(PromptForm.RoundedRectangle(ClientRectangle, 18));
             if (old != null) old.Dispose();
         }
-        protected override void Dispose(bool disposing){if(disposing){EndHeaderDrag();renderTimer.Dispose();details.Dispose();tips.Dispose();}base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing){EndHeaderDrag();renderTimer.Dispose();details.Dispose();tips.Dispose();foreach(Image portrait in portraits.Values)if(portrait!=null)portrait.Dispose();}base.Dispose(disposing);}
     }
 }

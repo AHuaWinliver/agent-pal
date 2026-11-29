@@ -117,10 +117,10 @@ internal static class QuickTeamTaskTests
                 dialog.Show();dialog.TaskInput.Text=task;Application.DoEvents();
                 Check(dialog.TaskInput.MaxLength==4000&&dialog.Controls["QuickTaskHint"].Text.Contains("saved team"),"team dialog clearly describes scope and input limit");
                 using(var image=new Bitmap(dialog.Width,dialog.Height)){dialog.DrawToBitmap(image,new Rectangle(Point.Empty,dialog.Size));image.Save(Path.Combine(state,"team-task-request.png"));}
-                timer.Tick+=delegate{ticks++;if(ticks==3)release.Set();};timer.Start();dialog.Confirm.PerformClick();
+                timer.Tick+=delegate{ticks++;if(ticks==3)release.Set();};timer.Start();string expected=dialog.PresetInput.Text.Trim()+"\r\n\r\n"+task;dialog.Confirm.PerformClick();
                 Check(!dialog.Confirm.Enabled&&dialog.TaskInput.ReadOnly,"submitting disables duplicate sends and preserves input");
                 DateTime until=DateTime.UtcNow.AddSeconds(6);while(!dialog.IsDisposed&&DateTime.UtcNow<until){Application.DoEvents();Thread.Sleep(5);}
-                Check(ticks>=3&&submitted==task&&dialog.IsDisposed,"team startup waits asynchronously while UI continues processing events");
+                Check(ticks>=3&&submitted==expected&&dialog.IsDisposed,"team startup waits asynchronously while UI continues processing events");
             }
             pool.Dispose();
             var failureData=new WorkshopData();bool failSave=false;

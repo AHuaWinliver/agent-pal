@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -204,7 +204,7 @@ internal static class IntegrationTaskTests
                         Require(PumpUntil(delegate { return done; }, 8000) && code == (variant == 1 ? 7 : 0), mode + " actual CLI session exit produces correct completion");
                         Require(output.Contains("原生继续追问成功") && Regex.Matches(output, "原生继续追问成功").Count == 1, mode + " same native session accepts another interaction");
                         Require(PumpUntil(delegate{return !File.Exists(log+".native-settings.json");},1500),mode+" removes its private settings overlay on success or failure");
-                        if (mode == "interactive-terminal")
+                        if (Path.GetFileName(info.FileName).Equals("wt.exe",StringComparison.OrdinalIgnoreCase))
                         {
                             IntPtr window = VirtualDesktopService.FindTaskTerminalWindow(token);
                             Require(window != IntPtr.Zero, "native Terminal is not auto closed");
@@ -560,7 +560,7 @@ internal static class IntegrationTaskTests
                     foreach (Control control in panel.Controls)
                     {
                         ComboBox modes = control as ComboBox;
-                        if (modes != null && modes.Items.Contains("终端窗口")) { found = modes.Items.Count == 6 && modes.Items.Contains("CLI 交互·PS") && modes.Items.Contains("CLI 交互·终端") && modes.Items.Contains("Claude BG·关窗"); modes.SelectedIndex = 3; }
+                        if (modes != null && modes.Items.Contains("终端输出")) { found = modes.Items.Count == 6 && modes.Items.Contains("原生 CLI（兼容）") && modes.Items.Contains("Windows Terminal · 原生 CLI") && modes.Items.Contains("Claude BG·关窗"); modes.SelectedIndex = 3; }
                     }
                 Require(found, "six run modes including native CLI and Claude Background exposed in task editor");
                 Render(editor, "terminal-settings.png");
@@ -615,7 +615,7 @@ internal static class IntegrationTaskTests
                             Require(liveBeforeCompleted && toolState && output.Contains("[工具] Bash") && output.Contains("echo 测试工具") && output.Contains("[工具结果]"), mode + " text and tool process arrive while Claude is still running");
                             Require(Regex.Matches(output, "中文回复").Count == 1 && Regex.Matches(output, "结束：文件处理完成。").Count == 1, mode + " full events and final result are deduplicated");
                         }
-                        if (mode == "terminal")
+                        if (Path.GetFileName(info.FileName).Equals("wt.exe",StringComparison.OrdinalIgnoreCase))
                         {
                             IntPtr window = VirtualDesktopService.FindTaskTerminalWindow(token);
                             Require(window != IntPtr.Zero, "independent Terminal window still displays completed output");
@@ -625,7 +625,7 @@ internal static class IntegrationTaskTests
                     finally
                     {
                         Environment.SetEnvironmentVariable("AGENT_PAL_TEST_STREAM_ACK", previousAcknowledgment);
-                        if (done && mode == "terminal")
+                        if (done && Path.GetFileName(info.FileName).Equals("wt.exe",StringComparison.OrdinalIgnoreCase))
                         {
                             IntPtr ownWindow = VirtualDesktopService.FindTaskTerminalWindow(token);
                             if (ownWindow != IntPtr.Zero) PostMessage(ownWindow, 0x0010, IntPtr.Zero, IntPtr.Zero);

@@ -15,6 +15,10 @@ namespace AgentPal
     internal sealed partial class ClaudeCliRunner : IDisposable
     {
         private Process process;
+        private volatile bool requestActive;
+#if !AGENT_PAL_LINUX
+        private ClaudeProcessJob processJob;
+#endif
         private readonly JavaScriptSerializer serializer = new JavaScriptSerializer();
         private bool sawStreamingText;
         private bool sawAssistantText;
@@ -33,7 +37,7 @@ namespace AgentPal
         internal event Action<string> SessionIdentified;
         internal event Action<string> ReactionChanged;
 
-        internal bool IsRunning { get { return process != null && !process.HasExited; } }
+        internal bool IsRunning { get { return requestActive; } }
 
         internal void Start(string prompt, string workingDirectory)
         {
@@ -54,6 +58,7 @@ namespace AgentPal
             if (claude == null) throw new FileNotFoundException("未找到本机 Claude Code CLI。请先确认终端中可以运行 claude。 ");
 
             ProcessStartInfo info = BuildStartInfo(claude, workingDirectory, resumeSessionId, internalTaskId, characterId);
+            if(process!=null)process.Dispose();
 #if AGENT_PAL_LINUX
             sawStreamingText = false;
             sawAssistantText = false;
@@ -61,12 +66,16 @@ namespace AgentPal
             taskStream = CreateTaskStream(internalTaskId);
             previousTaskStatus = previousTaskReaction = "";
             process = Process.Start(info) ?? throw new InvalidOperationException("Claude Code CLI 启动失败。");
+            requestActive=true;
             RaiseStatus("Claude 正在思考…");
             Process running = process;
             _ = System.Threading.Tasks.Task.Run(() => ReadLinuxProcess(running, prompt));
 #else
             process = new Process();
             Process running=process;
+            if(processJob!=null)processJob.Dispose();
+            var job=new ClaudeProcessJob();processJob=job;
+            var readersReady=new System.Threading.ManualResetEventSlim();
             process.StartInfo = info;
             process.EnableRaisingEvents = true;
             process.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) { if (e.Data != null) ParseLine(e.Data); };
@@ -76,8 +85,10 @@ namespace AgentPal
                 int code = 1;
                 // A process can exit before its asynchronous readers deliver the
                 // last tool/result event. Drain the owned task's pipes first.
+                readersReady.Wait();
                 try { running.WaitForExit(); } catch (InvalidOperationException) { }
                 try { code = running.ExitCode; } catch { }
+                job.Dispose();readersReady.Dispose();requestActive=false;
                 Action<int> completed = Completed;
                 if (completed != null) completed(code);
             };
@@ -87,15 +98,21 @@ namespace AgentPal
             currentSessionId = null;
             taskStream = CreateTaskStream(internalTaskId);
             previousTaskStatus = previousTaskReaction = "";
-            if (!process.Start()) throw new InvalidOperationException("Claude Code CLI 启动失败。");
-            RaiseStatus("Claude 正在思考…");
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-            byte[] promptBytes = EncodeInput(prompt);
-            Stream input = process.StandardInput.BaseStream;
-            input.Write(promptBytes, 0, promptBytes.Length);
-            input.Flush();
-            input.Close();
+            bool started=false;requestActive=true;
+            try
+            {
+                if (!process.Start()) throw new InvalidOperationException("Claude Code CLI 启动失败。");
+                started=true;job.Assign(process);
+                RaiseStatus("Claude 正在思考…");
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+                byte[] promptBytes = EncodeInput(prompt);
+                Stream input = process.StandardInput.BaseStream;
+                input.Write(promptBytes, 0, promptBytes.Length);
+                input.Flush();input.Close();
+            }
+            catch {if(!started){requestActive=false;job.Dispose();}else Stop();throw;}
+            finally {readersReady.Set();if(!started)readersReady.Dispose();}
 #endif
         }
 
@@ -119,7 +136,7 @@ namespace AgentPal
             {
                 RaiseOutput(error.Message);
             }
-            finally { Completed?.Invoke(code); }
+            finally { requestActive=false;Completed?.Invoke(code); }
         }
 
         private static async System.Threading.Tasks.Task ReadLinuxLines(StreamReader reader, Action<string> receive)
@@ -189,10 +206,17 @@ namespace AgentPal
 
         internal void Stop()
         {
+            try { RequestStop(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+        }
+        internal bool RequestStop()
+        {
+            if(!requestActive||process==null)return false;
 #if AGENT_PAL_LINUX
-            try { if (IsRunning) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+            process.Kill(entireProcessTree: true);return true;
 #else
-            try { if (IsRunning) process.Kill(); } catch { }
+            if(processJob!=null&&processJob.Terminate())return true;
+            if(process.HasExited)return false;
+            process.Kill();return true;
 #endif
         }
 
@@ -429,6 +453,9 @@ namespace AgentPal
         public void Dispose()
         {
             Stop();
+#if !AGENT_PAL_LINUX
+            if(processJob!=null)processJob.Dispose();
+#endif
             if (process != null) process.Dispose();
         }
     }

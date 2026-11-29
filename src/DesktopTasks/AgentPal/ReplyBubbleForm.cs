@@ -11,6 +11,7 @@ namespace AgentPal
         private readonly Label status = new Label();
         private readonly RichTextBox latest = new UnicodeRichTextBox();
         private readonly Label process = new Label();
+        private readonly Button stop=new Button {Name="ReplyStop",Text="■",FlatStyle=FlatStyle.Flat,Bounds=new Rectangle(331,2,30,25),Visible=false,Cursor=Cursors.Hand,TabStop=false};
         private readonly StringBuilder response = new StringBuilder();
         private readonly ToolTip tips = new ToolTip();
         private readonly Timer renderTimer = new Timer();
@@ -23,6 +24,7 @@ namespace AgentPal
         private bool anchored;
         internal const int StreamRenderIntervalMs = 80;
         internal event Action ConversationRequested;
+        internal event Action StopRequested;
 
         internal ReplyBubbleForm()
         {
@@ -54,6 +56,8 @@ namespace AgentPal
             close.FlatAppearance.MouseOverBackColor = Color.FromArgb(226, 239, 230);
             close.Click += delegate { Dismiss(); };
             tips.SetToolTip(close, "暂时隐藏回复；不会终止 Claude 会话");
+            stop.FlatAppearance.BorderSize=0;stop.ForeColor=Color.FromArgb(73,91,80);stop.Click+=delegate {if(StopRequested!=null)StopRequested();};
+            tips.SetToolTip(stop,UiLanguage.Text("结束本次回复"));
             latest.Text = "等待 Claude 回复…";
             latest.Font = UiText.Font(9.2f);
             latest.ForeColor = Color.FromArgb(38, 50, 43);
@@ -94,6 +98,7 @@ namespace AgentPal
             Controls.Add(latest);
             Controls.Add(close);
             Controls.Add(process);
+            Controls.Add(stop);
             renderTimer.Interval = StreamRenderIntervalMs;
             renderTimer.Tick += delegate { RenderPendingReply(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e)
@@ -114,6 +119,7 @@ namespace AgentPal
         }
 
         internal bool HasReply { get { return response.Length > 0; } }
+        internal void SetCanStop(bool value){stop.Visible=value;status.Width=value?314:340;stop.AccessibleName=UiLanguage.Text("结束本次回复");}
 
         internal void BeginRequest(string promptText)
         {

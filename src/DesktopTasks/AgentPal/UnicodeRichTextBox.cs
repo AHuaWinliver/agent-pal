@@ -9,15 +9,24 @@ namespace AgentPal
     {
         private bool composing;
         private DateTime committedAt = DateTime.MinValue;
+        internal Func<Keys,bool> CompletionKey;
+        internal event Action CompositionChanged;
         internal bool IsComposing { get { return composing || (DateTime.UtcNow - committedAt).TotalMilliseconds < 100; } }
 
-        internal ChineseInputTextBox() { ImeMode = ImeMode.On; }
+        internal ChineseInputTextBox() { ImeMode = ImeMode.NoControl; }
+
+        protected override bool ProcessCmdKey(ref Message message,Keys keys)
+        {
+            if(!IsComposing&&CompletionKey!=null&&CompletionKey(keys))return true;
+            return base.ProcessCmdKey(ref message,keys);
+        }
 
         protected override void WndProc(ref Message message)
         {
             if (message.Msg == 0x010D) composing = true; // WM_IME_STARTCOMPOSITION
             if (message.Msg == 0x010E) { composing = false; committedAt = DateTime.UtcNow; }
             base.WndProc(ref message);
+            if((message.Msg==0x010D||message.Msg==0x010E)&&CompositionChanged!=null)CompositionChanged();
         }
     }
 
@@ -25,7 +34,7 @@ namespace AgentPal
     // stores Unicode text, but it fails to shape many surrogate-pair emoji, ZWJ
     // sequences and variation selectors. RICHEDIT50W uses the Unicode msftedit
     // engine available on supported Windows versions.
-    internal sealed class UnicodeRichTextBox : RichTextBox
+    internal class UnicodeRichTextBox : RichTextBox
     {
         private static readonly IntPtr MsftEditModule = LoadLibrary("msftedit.dll");
 

@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="art/branding/agentpal-mark.png" alt="带终端精灵的 AgentPal AP 图标" width="96">
 <br><br>
@@ -252,3 +252,6 @@ AI 请求发往你配置的 Claude 服务。AgentPal 保存本地设置和运行
 
 
 **希望持续关注？** 欢迎 Star AgentPal，方便以后找到它。体验后的问题反馈、翻译改进、可合法分发的角色包和小范围代码修复，都是有价值的贡献。请通过 [Issues](https://github.com/AHuaWinliver/agent-pal/issues) 分享你的使用场景。
+
+
+[完整图文使用手册](docs/USER-GUIDE.zh-CN.md) · [1.0.0 至 1.0.10 更新说明](docs/releases/1.0.10.zh-CN.md)

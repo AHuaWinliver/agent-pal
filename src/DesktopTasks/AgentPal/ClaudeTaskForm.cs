@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -74,8 +74,23 @@ namespace AgentPal
             if (avatars.TryGetValue(key, out image)) return image;
             try
             {
-                using (var file = File.OpenRead(profile.AvatarPath))
-                using (var source = Image.FromStream(file)) image = new Bitmap(source);
+                image=CompanionAvatar.Load(profile.Id,64);
+                if(image==null)return null;
+                if(profile.IsExternal)
+                {
+                    using(var previous=image)
+                    using(var source=Image.FromFile(profile.AvatarPath))
+                    {
+                        var portrait=new Bitmap(64,64);
+                        using(var g=Graphics.FromImage(portrait))
+                        {
+                            g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                            float height=Math.Min(source.Height,source.Width);
+                            g.DrawImage(source,new Rectangle(0,0,64,64),new RectangleF(0,0,source.Width,height),GraphicsUnit.Pixel);
+                        }
+                        image=portrait;
+                    }
+                }
                 avatars[key] = image;
                 return image;
             }
@@ -123,9 +138,9 @@ namespace AgentPal
             directory.Click += ChooseDirectory;
 
             runMode.DropDownStyle = ComboBoxStyle.DropDownList;
-            runMode.Items.AddRange(new object[] { "后台运行", "PowerShell 窗口", "终端窗口", "CLI 交互·PS", "CLI 交互·终端", "Claude BG·关窗" });
+            runMode.Items.AddRange(new object[] { "后台运行", "终端输出（兼容）", "终端输出", "原生 CLI（兼容）", "Windows Terminal · 原生 CLI", "Claude BG·关窗" });
             runMode.DropDownWidth = 240;
-            runMode.SelectedIndex = 0;
+            runMode.SelectedIndex = 4;
             runMode.Location = new Point(296, 102);
             runMode.Size = new Size(126, 28);
 
@@ -296,6 +311,17 @@ namespace AgentPal
             taskTitle.Top+=36;listCard.Top+=36;
             foreach(Button button in new[]{toggle,delete,edit,history,runNow})button.Top+=36;
             ClientSize=new Size(ClientSize.Width,ClientSize.Height+36);
+            // Keep the editor and action strip within a compact 540-pixel window.
+            ClientSize=new Size(540,ClientSize.Height);
+            close.Left=494;subtitle.AutoSize=false;subtitle.Size=new Size(500,32);
+            editor.Width=listCard.Width=508;list.Width=492;prompt.Width=402;
+            directory.Width=150;runMode.Left=246;overlapMode.Left=380;overlapMode.Width=110;
+            recurrence.Width=150;weekday.Left=weekdayPicker.Left=248;
+            intervalValue.Left=248;intervalUnit.Left=340;
+            owner.Width=160;cancelEdit.Left=254;save.Left=348;save.Width=142;
+            note.MaximumSize=new Size(474,26);
+            toggle.SetBounds(16,toggle.Top,64,34);delete.SetBounds(88,delete.Top,64,34);
+            edit.SetBounds(160,edit.Top,88,34);history.SetBounds(256,history.Top,136,34);runNow.SetBounds(400,runNow.Top,124,34);
             FormClosed += delegate { foreach (Image image in avatars.Values) image.Dispose(); avatars.Clear(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e) { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); } };
             Resize += delegate { ApplyRoundedRegion(); };
@@ -428,7 +454,7 @@ namespace AgentPal
             weekdayPicker.Visible = isCustom;
             weekdayPicker.RefreshCaption();
             time.Visible = !isInterval;
-            time.Left = isWeekly || isCustom ? 440 : 276;
+            time.Left = isWeekly || isCustom ? 412 : 248;
             intervalValue.Visible = intervalUnit.Visible = isInterval||isWeeklyInterval;
             intervalValue.Top=intervalUnit.Top=isWeeklyInterval?177:141;
             weeklyIntervalLabel.Visible=isWeeklyInterval;
@@ -470,7 +496,7 @@ namespace AgentPal
             if (avatar != null)
             {
                 e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                e.Graphics.DrawImage(avatar, new Rectangle(e.Bounds.Left + 8, e.Bounds.Top + 10, 42, 46));
+                e.Graphics.DrawImage(avatar, new Rectangle(e.Bounds.Left + 8, e.Bounds.Top + 10, 42, 42));
             }
             using (SolidBrush dot = new SolidBrush(task.Enabled ? Color.FromArgb(40, 132, 84) : Color.FromArgb(170, 170, 165))) e.Graphics.FillEllipse(dot, e.Bounds.Left + 55, e.Bounds.Top + 14, 6, 6);
             Rectangle ownerBounds = new Rectangle(e.Bounds.Left + 67, e.Bounds.Top + 7, 100, 23);
@@ -686,19 +712,21 @@ namespace AgentPal
                 ForeColor = Color.FromArgb(100, 100, 95),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
-            RichTextBox transcript = new UnicodeRichTextBox
+            CliTranscriptTextBox transcript = new CliTranscriptTextBox
             {
                 ReadOnly = true,
                 DetectUrls = true,
-                BorderStyle = BorderStyle.FixedSingle,
-                BackColor = Color.White,
-                Font = UiText.ContentFont(9.5f),
+                BorderStyle = BorderStyle.None,
+                BackColor = Color.FromArgb(252,251,248),
+                Font = new Font("Consolas",9.5f),
                 Location = new Point(18, 98),
-                Size = new Size(724, 410),
+                Size = new Size(698, 410),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
                 Text = BuildTranscript(task, record)
             };
-            UiText.ApplyMixedGlyphFonts(transcript);
+            transcript.SetTranscript(BuildTranscript(task, record));
+            var rail=new ConversationRail(transcript){Location=new Point(718,98),Size=new Size(24,410),Anchor=AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Right};
+            var latest=new Button {Name="ScheduledRunLatest",Text=UiLanguage.Text("跳到最新内容"),Location=new Point(196,520),Size=new Size(145,29),Anchor=AnchorStyles.Bottom|AnchorStyles.Left};latest.Click+=delegate{transcript.Follow();};
             Button close = new Button { Text = "关闭", DialogResult = DialogResult.OK, Location = new Point(654, 520), Size = new Size(88, 29), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
             Button attach = new Button { Text = "打开原生后台会话", Location = new Point(18, 520), Size = new Size(170, 29), Anchor = AnchorStyles.Bottom | AnchorStyles.Left, Visible = record != null && record.RunMode == "claude-background" };
             attach.Click += delegate
@@ -708,7 +736,7 @@ namespace AgentPal
             };
             Controls.Add(title);
             Controls.Add(meta);
-            Controls.Add(transcript);
+            Controls.Add(transcript);Controls.Add(rail);Controls.Add(latest);
             Controls.Add(close);
             Controls.Add(attach);
             AcceptButton = close;
@@ -716,15 +744,7 @@ namespace AgentPal
             liveRefresh.Tick += delegate
             {
                 string text = BuildTranscript(task, record);
-                if (text != transcript.Text)
-                {
-                    int start = transcript.SelectionStart, length = transcript.SelectionLength;
-                    bool atEnd = start + length >= transcript.TextLength;
-                    transcript.Text = text;
-                    UiText.ApplyMixedGlyphFonts(transcript);
-                    transcript.Select(Math.Min(start, transcript.TextLength), Math.Min(length, Math.Max(0, transcript.TextLength - start)));
-                    if (atEnd) { transcript.Select(transcript.TextLength, 0); transcript.ScrollToCaret(); }
-                }
+                transcript.SetTranscript(text);
                 meta.Text = BuildMeta(task, record);
                 attach.Enabled = record != null && BackgroundTaskSupervisor.ValidJobId(record.BackgroundJobId);
             };
@@ -742,7 +762,7 @@ namespace AgentPal
             string conversation = record == null ? "" : record.Transcript;
             if (String.IsNullOrWhiteSpace(conversation) && record != null) conversation = record.Summary;
             if (String.IsNullOrWhiteSpace(conversation)) conversation = "此记录没有保存到可显示的回复内容。";
-            return UiLanguage.Text("任务：") + "\r\n" + ClaudeTaskService.RunPrompt(task, record) + "\r\n\r\n" + UiLanguage.Text("Claude 回复：") + "\r\n" + conversation;
+            return "❯ "+UiLanguage.Text("任务：") + "\r\n" + ClaudeTaskService.RunPrompt(task, record) + "\r\n\r\n" + "● "+UiLanguage.Text("Claude 回复：") + "\r\n" + conversation;
         }
 
         private static string BuildMeta(ScheduledClaudeTask task, ClaudeTaskRunRecord record)

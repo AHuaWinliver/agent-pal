@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -92,6 +92,7 @@ namespace AgentPal
         private Point wanderOrigin;
         private Rectangle wanderWorkingArea;
         private ActivityRecord currentActivity;
+        private bool conversationStopRequested;
         private ActivityRecord lastReplyActivity;
         private readonly List<ClaudeCliRunner> scheduledClaudeRunners = new List<ClaudeCliRunner>();
         private ClaudeCliRunner blockingScheduledRunner;
@@ -205,14 +206,18 @@ namespace AgentPal
             DoubleBuffered = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
+            StartupProgress.Report(15,UiLanguage.Text("正在检查伙伴资源"));
             InitializeCharacterPacks();
+            StartupProgress.Report(35,UiLanguage.Text("正在加载伙伴动作"));
             LoadAnimations();
             reminderForm = new ReminderForm(reminderService);
             claudeTaskForm = new ClaudeTaskForm(claudeTaskService);
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             defaultLocation = new Point(area.Right - Width - 32, area.Bottom - Height - 24);
+            StartupProgress.Report(65,UiLanguage.Text("正在恢复界面设置"));
             LoadPreferences();
             UiMotion.ReducedMotion=reduceMotion;
+            StartupProgress.Report(78,UiLanguage.Text("正在准备菜单与定时任务"));
             BuildTrayMenu();
             BuildClickActionsMenu();
             InitializeDesktopVisibility();
@@ -223,6 +228,9 @@ namespace AgentPal
             promptForm.HistoryTodayRequested += delegate { promptForm.Hide(); StartPetBrainInteraction("history-today", 0); };
             activityTray.ActivityViewed += ApplyActivityPriority;
             activityTray.ReplySubmitted += RunClaudeReply;
+            activityTray.CanStopReply=CanStopConversation;
+            activityTray.StopReplyRequested+=StopConversation;
+            replyBubble.StopRequested+=delegate {StopConversation(currentActivity);};
             InitializeChatGroupDrag();
             replyBubble.ConversationRequested += OpenReplyConversation;
             reminderService.ReminderDue += QueueReminder;
@@ -232,7 +240,7 @@ namespace AgentPal
             {
                 RunOnUi(delegate
                 {
-                    if (currentActivity == null) return;
+                    if (currentActivity == null || conversationStopRequested) return;
                     currentActivity.SessionId = sessionId;
                     currentActivity.Updated = DateTime.Now;
                     RefreshActivities();
@@ -242,6 +250,7 @@ namespace AgentPal
             {
                 RunOnUi(delegate
                 {
+                    if(currentActivity==null||conversationStopRequested)return;
                     if (brainRequestActive)
                     {
                         brainResponse.Append(text);
@@ -265,6 +274,7 @@ namespace AgentPal
             {
                 RunOnUi(delegate
                 {
+                    if(currentActivity==null||conversationStopRequested)return;
                     string brainStatus = brainRequestReason == "history-today"
                         ? PetCharacter.Find(currentCharacterId).Name + " 正在整理今天的重要事件…"
                         : (brainRequestReason == "break" ? PetCharacter.Find(currentCharacterId).Name + " 正在准备休息提醒…" : PetCharacter.Find(currentCharacterId).Name + " 正在组织想说的话…");
@@ -277,6 +287,7 @@ namespace AgentPal
             {
                 RunOnUi(delegate
                 {
+                    if(currentActivity==null||conversationStopRequested)return;
                     replyBubble.AppendProcess(text);
                     if(currentActivity!=null){currentActivity.AppendProcess(text);RefreshActivities();}
                 });
@@ -285,7 +296,7 @@ namespace AgentPal
             {
                 RunOnUi(delegate
                 {
-                    if (currentActivity == null) return;
+                    if (currentActivity == null || conversationStopRequested) return;
                     currentActivity.AppendProcess(text);
                     replyBubble.AppendProcess(text);
                     currentActivity.Output = UiText.TailCodeUnits((currentActivity.Output ?? "") + UiText.Normalize(text), 120000);
@@ -297,6 +308,7 @@ namespace AgentPal
             {
                 RunOnUi(delegate
                 {
+                    if(currentActivity==null||conversationStopRequested)return;
                     string notice=UiLanguage.Text(retrying?"连接异常，正在重试":"执行失败")+"\n"+text;
                     replyBubble.SetStatus(notice);replyBubble.AppendProcess(notice);
                     if(currentActivity!=null){currentActivity.StatusDetail=notice;currentActivity.State=retrying?"正在运行":"受阻";currentActivity.AppendProcess(notice);currentActivity.Updated=DateTime.Now;RefreshActivities();}
@@ -306,6 +318,8 @@ namespace AgentPal
             {
                 RunOnUi(delegate
                 {
+                    if(currentActivity==null)return;
+                    if(conversationStopRequested){FinishStoppedConversation();TryRunNextScheduledClaudeTask();return;}
                     if (brainRequestActive)
                     {
                         FinishPetBrainInteraction(code);
@@ -364,6 +378,7 @@ namespace AgentPal
             Move += delegate { if (!dragging&&!chatGroupDragging&&!placingConversation) AnchorAuxiliaryWindows(); };
             FormClosing += delegate { SavePreferences(); DisposeResources(); };
             SetTemporaryState("waving", 2200, "idle");
+            StartupProgress.Report(95,UiLanguage.Text("正在显示桌面伙伴"));
             StartCharacterPackWatching();
         }
 
@@ -577,7 +592,13 @@ namespace AgentPal
             {
                 List<IntPtr> handles;
                 if (!layeredFrameCache.TryGetValue(pair.Key, out handles) || handles.Count != pair.Value.Count) return false;
-                foreach (IntPtr handle in handles) if (handle == IntPtr.Zero) return false;
+                // Explicit diagnostics still render every lazy slot. Normal startup
+                // only materializes frames when they are actually displayed.
+                for(int i=0;i<handles.Count;i++)
+                {
+                    if(handles[i]==IntPtr.Zero)using(Bitmap surface=RenderSpriteBitmap(pair.Value[i],ClientSize))handles[i]=surface.GetHbitmap(Color.FromArgb(0));
+                    if(handles[i]==IntPtr.Zero)return false;
+                }
             }
             return true;
         }
@@ -706,8 +727,7 @@ namespace AgentPal
         private void LoadAnimations()
         {
             string root = PetCharacter.AssetsRoot;
-            if (!ValidateAssets(Path.GetDirectoryName(root)))
-                throw new InvalidOperationException("伙伴动画资源不完整，请重新安装。\n" + root);
+            if (!Directory.Exists(root))throw new InvalidOperationException("伙伴动画资源不完整，请重新安装。\n" + root);
             LoadCharacterAnimations(currentCharacterId);
         }
 
@@ -738,6 +758,7 @@ namespace AgentPal
                     {
                         var frames = new List<Image>(); incoming.Frames.Add(name, frames);
                         string[] files = Directory.GetFiles(Path.Combine(root, name), "*.png"); Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                        if(files.Length!=CharacterPackCatalog.FrameCount(name))throw new InvalidDataException("伙伴动作帧不完整："+name);
                         foreach (string file in files) frames.Add(LoadDetachedImage(file));
                     }
                     for (int i = 1; i <= 6; i++) expressions.Add(i, LoadDetachedImage(Path.Combine(root, "profile-expressions", i.ToString("00") + ".png")));
@@ -745,7 +766,7 @@ namespace AgentPal
                 }
                 // Stage all resources before releasing the live character. External
                 // native frame handles are filled lazily to avoid blocking the UI.
-                handles = CreateLayeredFrameCache(incoming.Frames, character.UsesPackFrames);
+                handles = CreateLayeredFrameCache(incoming.Frames, true);
                 DisposeWalkingExpressions(); DisposeLayeredFrameCache();
                 foreach (List<Image> existing in animations.Values) foreach (Image image in existing) image.Dispose();
                 animations.Clear();
@@ -785,7 +806,7 @@ namespace AgentPal
         private void RebuildLayeredFrameCache()
         {
             if (ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
-            var staged = CreateLayeredFrameCache(animations, PetCharacter.Find(currentCharacterId).UsesPackFrames);
+            var staged = CreateLayeredFrameCache(animations, true);
             DisposeLayeredFrameCache(); cachedCanvasSize = ClientSize;
             foreach (var pair in staged) layeredFrameCache.Add(pair.Key, pair.Value);
         }
@@ -882,7 +903,7 @@ namespace AgentPal
             quickChat.Click += delegate { ShowQuickChat(); };
             menu.Items.Add(quickChat);
 
-            ToolStripMenuItem activity = new ToolStripMenuItem("查看动态");
+            ToolStripMenuItem activity = new ToolStripMenuItem("查看动态"){Name="ViewActivity"};
             activity.Click += delegate { ShowActivities(); };
             menu.Items.Add(activity);
 
@@ -893,8 +914,15 @@ namespace AgentPal
             ToolStripMenuItem scheduledTasks = new ToolStripMenuItem("定时任务");
             scheduledTasks.Click += delegate { ShowClaudeTaskSettings(); };
             menu.Items.Add(scheduledTasks);
-            var workshop = new ToolStripMenuItem("事件规划 / Agent 协作");
+            var workshop = new ToolStripMenuItem("事件规划 / Agent 协作"){Name="EventPlanning"};
             workshop.Click += delegate { ShowWorkshop(); }; menu.Items.Add(workshop);
+            var quickTasks=new ToolStripMenuItem(UiLanguage.Text("右键快捷任务")){Name="QuickTaskSettings"};
+            quickTasks.Click+=delegate{BeginInvoke((MethodInvoker)delegate
+            {
+                try{using(var dialog=new QuickCommandsForm()){dialog.StartPosition=FormStartPosition.CenterScreen;dialog.ShowDialog(this);}}
+                catch(Exception error){MessageBox.Show(this,UiLanguage.Text(error.Message),Program.ProductName,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+            });};
+            menu.Items.Add(quickTasks);
             menu.Items.Add(new ToolStripSeparator());
 
             menu.Items.Add(BuildCharacterMenu(true));
@@ -1611,26 +1639,46 @@ namespace AgentPal
             StartupRegistration.SetEnabled(enabled, ExecutablePath);
         }
 
-        internal static ProcessStartInfo BuildTerminalStartInfo(string workingDirectory, string characterId = null,string taskFile=null)
+        internal static ProcessStartInfo BuildTerminalStartInfo(string workingDirectory, string characterId = null,string taskPrompt=null,string settingsOverride=null,string sessionId=null,bool resume=false,string executableOverride=null)
         {
             string directory = Directory.Exists(workingDirectory)
                 ? workingDirectory
                 : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             string literalDirectory = directory.Replace("'", "''");
-            string settingsPath = ClaudeSettingsFile.CurrentPath(characterId);
-            string command = ClaudeCliRunner.FindClaudeCommand(characterId) ?? "claude";
+            string settingsPath = settingsOverride??ClaudeSettingsFile.CurrentPath(characterId);
+            string command = executableOverride??ClaudeCliRunner.FindClaudeCommand(characterId) ?? "claude";
             string invoke = "& '" + command.Replace("'", "''") + "'";
+            if(taskPrompt==null&&sessionId!=null)invoke+=" --resume "+QuickTaskLaunch.QuoteArgument(sessionId);
             string quickSetup="";
-            if(taskFile!=null)
+            if(taskPrompt!=null)
             {
-                // Keep arbitrary user text out of cmd/batch command-line reparsing.
-                quickSetup="$env:AGENT_PAL_QUICK_TASK_FILE='"+taskFile.Replace("'","''")+"'; $agentPalInitialTask='Read the UTF-8 JSON file whose absolute path is in AGENT_PAL_QUICK_TASK_FILE. Execute its Task as the initial user request in the current working directory. Preserve existing user changes and retain the request file.'; ";
-                invoke+=" $agentPalInitialTask";
+                // Like scheduled tasks, decode inside PowerShell and pass the actual
+                // prompt as a native argument. No model-side file-reading wrapper.
+                string visible=taskPrompt.Replace("\r\n","\n").Replace("\r","\n");
+                string arguments=QuickTaskLaunch.QuoteArgument(visible)+(sessionId==null?"":" --session-id "+QuickTaskLaunch.QuoteArgument(sessionId))+(settingsPath.Length==0?"":" --settings "+QuickTaskLaunch.QuoteArgument(settingsPath));
+                bool batch=String.Equals(Path.GetExtension(command),".cmd",StringComparison.OrdinalIgnoreCase)||String.Equals(Path.GetExtension(command),".bat",StringComparison.OrdinalIgnoreCase);
+                if(batch&&visible.IndexOf('\n')>=0)
+                {
+                    var pass=System.Text.RegularExpressions.Regex.Match(File.ReadAllText(command),@"\A\s*@echo off\s*""([^""\r\n]+\.exe)""\s+%\*\s*\z",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if(pass.Success&&File.Exists(pass.Groups[1].Value)){command=pass.Groups[1].Value;batch=false;}
+                    else {
+                    string npm=Path.Combine(Path.GetDirectoryName(command),"node_modules","@anthropic-ai","claude-code","cli.js");
+                    string node=Path.Combine(Path.GetDirectoryName(command),"node.exe");
+                    if(!File.Exists(node))foreach(string folder in (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator)){string candidate=Path.Combine(folder.Trim('"'),"node.exe");if(File.Exists(candidate)){node=candidate;break;}}
+                    if(!File.Exists(npm)||!File.Exists(node)||!File.ReadAllText(command).Contains("@anthropic-ai"))throw new InvalidOperationException("多行提示词需要 Claude 原生可执行文件或标准 npm 安装，请在设置中选择对应程序。");
+                    command=node;arguments=QuickTaskLaunch.QuoteArgument(npm)+" "+arguments;batch=false;
+                    }
+                }
+                string filename=batch?Environment.GetEnvironmentVariable("ComSpec")??"cmd.exe":command;
+                string nativeArguments=batch?"/d /v:off /s /c \"\""+command+"\" %AGENT_PAL_QUICK_ARGUMENTS%\"":arguments;
+                quickSetup="$native=New-Object Diagnostics.ProcessStartInfo; $native.FileName='"+filename.Replace("'","''")+"'; $native.UseShellExecute=$false; $native.Arguments=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Convert.ToBase64String(Encoding.UTF8.GetBytes(nativeArguments))+"')); "+
+                    (batch?"$native.EnvironmentVariables['AGENT_PAL_QUICK_ARGUMENTS']=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Convert.ToBase64String(Encoding.UTF8.GetBytes(arguments.Replace("\\\"","\"\"")))+"')); ":"");
+                invoke="$child=[Diagnostics.Process]::Start($native); $child.WaitForExit(); $global:LASTEXITCODE=$child.ExitCode; if($child.ExitCode -ne 0){throw ('Claude exit code: '+$child.ExitCode)}";
             }
             string script = "$env:AGENT_PAL_PET_MANAGED_SESSION='1'; $utf8=New-Object Text.UTF8Encoding($false); $OutputEncoding=$utf8; [Console]::InputEncoding=$utf8; [Console]::OutputEncoding=$utf8; Set-Location -LiteralPath '" + literalDirectory + "'; " +
                 quickSetup+
-                ClaudeSettingsFile.PowerShellSetup(settingsPath, command) +
-                (settingsPath.Length == 0 ? invoke : "try { " + invoke + " --settings $agentPalSettings } finally { if(Test-Path Env:AGENT_PAL_PET_SETTINGS_FILE){Remove-Item Env:AGENT_PAL_PET_SETTINGS_FILE} }");
+                (taskPrompt!=null?"":ClaudeSettingsFile.PowerShellSetup(settingsPath, command)) +
+                (taskPrompt!=null||settingsPath.Length == 0 ? invoke : "try { " + invoke + " --settings $agentPalSettings } finally { if(Test-Path Env:AGENT_PAL_PET_SETTINGS_FILE){Remove-Item Env:AGENT_PAL_PET_SETTINGS_FILE} }");
             return new ProcessStartInfo("powershell.exe", "-NoLogo -NoExit -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)))
             {
                 WorkingDirectory = directory,
@@ -1998,7 +2046,7 @@ namespace AgentPal
         private void StartPetBrainInteraction(string reason, int screenMinutes)
         {
             if (paused || reminderOverlay != null) { ShowRandomQuote(); return; }
-            if (claudeRunner.IsRunning || claudeBusy)
+            if (claudeRunner.IsRunning || currentActivity!=null || claudeBusy)
             {
                 replyBubble.SetStatus("Claude 正在处理上一条消息");
                 ShowReplyBubble(true);
@@ -2077,7 +2125,7 @@ namespace AgentPal
 
         private void RunClaudePrompt(string prompt, string workingDirectory)
         {
-            if(claudeRunner.IsRunning){MessageBox.Show(activityTray,"请等待当前回复完成后再发送。","agent-pal");return;}
+            if(claudeRunner.IsRunning||currentActivity!=null){MessageBox.Show(activityTray,"请等待当前回复完成后再发送。","agent-pal");return;}
             try
             {
                 BeginCharacterConversation(PetCharacter.Find(currentCharacterId), workingDirectory).AppendUserPrompt(prompt);
@@ -2099,7 +2147,7 @@ namespace AgentPal
         private bool RunClaudeReply(ActivityRecord activity, string prompt)
         {
             if (activity == null || (!activity.CharacterConversation && String.IsNullOrWhiteSpace(activity.SessionId)) || String.IsNullOrWhiteSpace(prompt)) return false;
-            if (claudeRunner.IsRunning)
+            if (claudeRunner.IsRunning || currentActivity!=null)
             {
                 MessageBox.Show(activityTray, "Claude 正在处理上一条消息，请完成后再回复。", "Claude Code", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
@@ -2152,12 +2200,14 @@ namespace AgentPal
 
         private void ShowActivities()
         {
+            CancelWander();
             promptForm.Hide();
             replyBubble.Hide();
             reminderForm.Hide();
             claudeTaskForm.Hide();
             RefreshActivities();
-            activityTray.ShowNear(Bounds);
+            activityTray.SelectCompanion(currentCharacterId);
+            activityTray.ShowNear(Bounds,true,true);
         }
 
         private void OpenReplyConversation()
@@ -2423,9 +2473,9 @@ namespace AgentPal
                 settingsPath=NativeTaskHooks.CreateSessionSettings(settingsPath,logPath);
                 settingsArguments=" --settings $agentPalSettings";
             }
-            bool terminal = ClaudeTaskService.NormalizeRunMode(task.RunMode) == "terminal" || ClaudeTaskService.NormalizeRunMode(task.RunMode) == "interactive-terminal";
+            bool terminal = true; // All visible scheduled runs use Windows Terminal, including legacy PS modes.
             string terminalToken = "OrbitTask-" + Guid.NewGuid().ToString("N");
-            string terminalPath = terminal ? FindWindowsTerminal() : null;
+            FindWindowsTerminal(); // Fail before creating launch artifacts when Terminal is unavailable.
             // npm installs Claude as claude.cmd on Windows. Passing a multiline
             // native-process argument through cmd.exe can split the remaining
             // lines into commands and leave Claude waiting. Preserve the text
@@ -2496,20 +2546,22 @@ namespace AgentPal
             // completion marker as the result of a fresh execution.
             foreach (string suffix in new[] { ".started", ".completed", ".completed.tmp", ".state", ".reply" })
                 if (File.Exists(logPath + suffix)) File.Delete(logPath + suffix);
-            string shellArguments = "-NoLogo -NoProfile " + (terminal || interactive ? "-NoExit " : "") + "-ExecutionPolicy Bypass -File \"" + scriptPath.Replace("\"", "\"\"") + "\"";
-            if (terminal)
-                return new ProcessStartInfo(terminalPath, "-w new new-tab --title " + terminalToken + " --suppressApplicationTitle -d \"" + directory + "\" powershell.exe " + shellArguments)
-                { WorkingDirectory = directory, UseShellExecute = true, CreateNoWindow = false, WindowStyle = ProcessWindowStyle.Normal };
-            // Force a separate classic console for targeted tasks. Never move a
-            // Windows Terminal window that may contain the user's other tabs.
-            string host = task.DesktopNumber > 0 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "conhost.exe") : "powershell.exe";
-            return new ProcessStartInfo(host, task.DesktopNumber > 0 ? "powershell.exe " + shellArguments : shellArguments)
-            {
-                WorkingDirectory = directory,
-                UseShellExecute = true,
-                CreateNoWindow = false,
-                WindowStyle = ProcessWindowStyle.Normal
-            };
+            return BuildTaskTerminalStartInfo(directory, terminalToken, scriptPath, true);
+
+        }
+
+        internal static ProcessStartInfo BuildTaskTerminalStartInfo(string directory,string title,string scriptPath,bool keepOpen)
+        {
+            // Keep user paths and WT's semicolon command separator out of its
+            // command grammar. PowerShell decodes only our script filename.
+            string bootstrap="& ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"+Convert.ToBase64String(Encoding.UTF8.GetBytes(Path.GetFullPath(scriptPath)))+"')))";
+            return BuildTaskTerminalCommand(directory,title,"-NoLogo -NoProfile "+(keepOpen?"-NoExit ":"")+"-ExecutionPolicy Bypass -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(bootstrap)));
+        }
+        internal static ProcessStartInfo BuildTaskTerminalCommand(string directory,string title,string shellArguments)
+        {
+            if(!Directory.Exists(directory))throw new DirectoryNotFoundException("任务目录不存在。");
+            return new ProcessStartInfo(FindWindowsTerminal(),"-w new new-tab --title "+QuickTaskLaunch.QuoteArgument(title)+" --suppressApplicationTitle -d . powershell.exe "+shellArguments)
+            {WorkingDirectory=Path.GetFullPath(directory),UseShellExecute=true,CreateNoWindow=false,WindowStyle=ProcessWindowStyle.Normal};
         }
 
         internal static string FindWindowsTerminal()
@@ -2525,7 +2577,7 @@ namespace AgentPal
                 }
                 catch (ArgumentException) { }
             }
-            throw new FileNotFoundException("未找到 Windows Terminal（wt.exe）。内网机器可选择 PowerShell 窗口模式，无需安装 Windows Terminal。");
+            throw new FileNotFoundException("未找到 Windows Terminal（wt.exe）。请安装或启用 Windows 终端及其应用执行别名后重试；不会改用旧控制台。");
         }
 
         private void QueueReminder(DailyReminder reminder)
@@ -2589,6 +2641,7 @@ namespace AgentPal
 
         private void RefreshActivities()
         {
+            replyBubble.SetCanStop(CanStopConversation(currentActivity));
             activityTray.SetActivities(activities);
         }
 

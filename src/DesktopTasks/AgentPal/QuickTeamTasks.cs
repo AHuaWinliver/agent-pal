@@ -18,7 +18,7 @@ namespace AgentPal
             public string Command="",Binding="",Team="",Directory="",Task="";
             public DateTime ExpiresUtc;
         }
-        internal sealed class Result { public bool Success; public string Error=""; }
+        internal sealed class Result { public bool Success; public string Error="",RunId=""; }
         internal static string QueueDirectory {get{return Path.Combine(Program.StateDirectory,"team-quick-requests");}}
         internal static string WorkshopPath {get{return Path.Combine(Program.StateDirectory,"workshop.json");}}
         internal static string TeamKey(CompanionSect team)
@@ -42,7 +42,7 @@ namespace AgentPal
             SectExecution.Validate(copy);
             return copy;
         }
-        internal static void Submit(QuickTaskCommand command,QuickTaskBinding binding,string directory,string task,Action wake=null)
+        internal static string Submit(QuickTaskCommand command,QuickTaskBinding binding,string directory,string task,Action wake=null)
         {
             // Validate before writing a request. The owner repeats validation
             // against its current saved definitions before accepting execution.
@@ -61,7 +61,7 @@ namespace AgentPal
                     {
                         Result result=WorkshopFiles.Load<Result>(ack);
                         if(!result.Success)throw new InvalidOperationException(result.Error);
-                        return;
+                        return result.RunId;
                     }
                     Thread.Sleep(50);
                 }
@@ -98,7 +98,7 @@ namespace AgentPal
                     if(!options.Enabled||binding==null||!binding.IsTeam||binding.TeamId!=request.Team)
                         throw new InvalidOperationException(UiLanguage.Text("此快捷命令或团队绑定已移除，请刷新右键菜单。"));
                     CompanionSect team=Prepare(data,binding,request.Directory,request.Task);
-                    start(team);result.Success=true;
+                    string previous=data.History.Count>0?data.History[0].Id:null;start(team);result.Success=true;if(data.History.Count>0&&data.History[0].Id!=previous)result.RunId=data.History[0].Id;
                 }
                 catch(Exception error){result.Error=UiLanguage.Text(error.Message);}
                 try{WorkshopFiles.Save(ack,result);}finally{File.Delete(claimed);}

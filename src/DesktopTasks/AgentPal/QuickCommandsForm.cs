@@ -16,7 +16,11 @@ namespace AgentPal
         private readonly ListBox list=new ListBox {Dock=DockStyle.Fill,IntegralHeight=false,BorderStyle=BorderStyle.None};
         private readonly TextBox name=new TextBox {Dock=DockStyle.Fill};
         private readonly ChineseInputTextBox task=new ChineseInputTextBox {Dock=DockStyle.Fill,Multiline=true,AcceptsReturn=true,ScrollBars=ScrollBars.Vertical,MaxLength=8000};
-        private readonly CheckedListBox pets=new CheckedListBox {Dock=DockStyle.Fill,CheckOnClick=true,BorderStyle=BorderStyle.None};
+        private readonly CheckedListBox pets=new CheckedListBox {Name="QuickTaskBindings",Dock=DockStyle.Fill,CheckOnClick=true,BorderStyle=BorderStyle.None,FormattingEnabled=true,HorizontalScrollbar=true};
+        private IntegrationPreferences profiles;
+        private readonly ToolTip bindingTips=new ToolTip();
+        private readonly CheckBox multiple=new CheckBox {Name="QuickTaskMultiExecutor",AutoSize=true,Text=UiLanguage.Text("多人执行")};
+        private bool loadingBindings,editing;
         private readonly CheckBox desktop=new CheckBox {AutoSize=true,Text=UiLanguage.Text("桌面右键")};
         private readonly CheckBox folders=new CheckBox {AutoSize=true,Text=UiLanguage.Text("文件夹与空白处右键")};
         private readonly CheckBox mainMenu=new CheckBox {AutoSize=true,Text=UiLanguage.Text("直接显示在 Windows 11 主菜单")};
@@ -32,6 +36,26 @@ namespace AgentPal
             Name="QuickCommandsWindow";Text=UiLanguage.Text("右键快捷任务");Icon=AppIcon.WindowIcon;
             ClientSize=new Size(790,650);MinimumSize=new Size(710,600);StartPosition=FormStartPosition.CenterParent;Font=UiText.Font(9.5f);
             options=QuickTaskCommands.Load();desktop.Checked=options.Desktop;folders.Checked=options.Folders;
+            profiles=IntegrationPreferences.Load();
+            pets.ItemCheck+=delegate(object sender,ItemCheckEventArgs e)
+            {
+                if(loadingBindings||multiple.Checked||e.NewValue!=CheckState.Checked)return;
+                loadingBindings=true;
+                try{for(int i=0;i<pets.Items.Count;i++)if(i!=e.Index)pets.SetItemChecked(i,false);}
+                finally{loadingBindings=false;}
+            };
+            multiple.CheckedChanged+=delegate
+            {
+                if(loadingBindings||multiple.Checked)return;
+                int keep=pets.SelectedIndex;
+                if(keep<0||!pets.GetItemChecked(keep))keep=pets.CheckedIndices.Count>0?pets.CheckedIndices[0]:-1;
+                loadingBindings=true;
+                try{for(int i=0;i<pets.Items.Count;i++)if(i!=keep)pets.SetItemChecked(i,false);}
+                finally{loadingBindings=false;}
+            };
+            pets.Format+=delegate(object sender,ListControlConvertEventArgs e){var binding=e.ListItem as QuickTaskBinding;if(binding!=null)e.Value=BindingCaption(binding);};
+            pets.MouseMove+=delegate(object sender,MouseEventArgs e){int index=pets.IndexFromPoint(e.Location);string text=index<0?"":BindingCaption((QuickTaskBinding)pets.Items[index]);if(bindingTips.GetToolTip(pets)!=text)bindingTips.SetToolTip(pets,text);};
+            Activated+=delegate{profiles=IntegrationPreferences.Load();pets.Refresh();};
             mainMenu.Checked=QuickTaskModern.Supported&&options.MainMenu;mainMenu.Enabled=QuickTaskModern.Supported;
             foreach(PetCharacter character in PetCharacter.Available)pets.Items.Add(new QuickTaskBinding {Id=character.Id,Name=character.Name});
             foreach(CompanionSect team in WorkshopFiles.Load<WorkshopData>(QuickTeamTasks.WorkshopPath).Sects)pets.Items.Add(QuickTeamTasks.Binding(team));
@@ -42,22 +66,33 @@ namespace AgentPal
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,210));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,76));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,140));
             var introduction=new Label {Text=UiLanguage.Text("右键当前文件夹，将任务交给伙伴或已保存的协作团队。伙伴打开原生 CLI；团队按已有职责和依赖执行，并在 Agent 工作空间中显示。"),Dock=DockStyle.Fill,Padding=new Padding(0,3,0,0)};
-            layout.Controls.Add(introduction,0,0);layout.SetColumnSpan(introduction,2);
+            var header=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            TitlePinEnabled=true;
+            header.Controls.Add(introduction,0,0);layout.Controls.Add(header,0,0);layout.SetColumnSpan(header,2);
             var left=new TableLayoutPanel {Dock=DockStyle.Fill,RowCount=2,Margin=new Padding(0,0,16,0)};
-            left.RowStyles.Add(new RowStyle(SizeType.Percent,100));left.RowStyles.Add(new RowStyle(SizeType.Absolute,42));left.Controls.Add(list,0,0);
-            var tools=new FlowLayoutPanel {Dock=DockStyle.Fill};tools.Controls.Add(ActionButton("添加",Add));tools.Controls.Add(ActionButton("删除",Remove));left.Controls.Add(tools,0,1);
+            left.RowStyles.Add(new RowStyle(SizeType.Percent,100));left.RowStyles.Add(new RowStyle(SizeType.Absolute,40));left.Controls.Add(list,0,0);
+            var tools=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
+            for(int i=0;i<3;i++)tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/3));
+            var add=ActionButton("添加",Add);add.Name="AddQuickCommand";var remove=ActionButton("删除",Remove);remove.Name="RemoveQuickCommand";var edit=ActionButton("编辑",Edit);edit.Name="EditQuickCommand";
+            foreach(var button in new[]{add,remove,edit}){button.AutoSize=false;button.Dock=DockStyle.Fill;button.Margin=new Padding(0,3,4,3);tools.Controls.Add(button);}
+            left.Controls.Add(tools,0,1);
             layout.Controls.Add(left,0,1);
             var editor=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=6};
             foreach(int height in new[]{26,34,28,150,28})editor.RowStyles.Add(new RowStyle(SizeType.Absolute,height));editor.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             editor.Controls.Add(Caption("快捷命令名称"),0,0);editor.Controls.Add(name,0,1);
             editor.Controls.Add(Caption("预填任务（可留空，点击菜单后输入）"),0,2);editor.Controls.Add(task,0,3);
-            editor.Controls.Add(Caption("绑定执行者：伙伴 / 协作团队（可多选）"),0,4);editor.Controls.Add(pets,0,5);
+            var bindingHeader=new FlowLayoutPanel {Dock=DockStyle.Fill,WrapContents=false};
+            bindingHeader.Controls.Add(new Label {Text=UiLanguage.Text("执行伙伴 / 团队"),AutoSize=true,Padding=new Padding(0,3,14,0)});bindingHeader.Controls.Add(multiple);
+            editor.Controls.Add(bindingHeader,0,4);editor.Controls.Add(pets,0,5);
             layout.Controls.Add(editor,1,1);
-            var footer=new FlowLayoutPanel {Dock=DockStyle.Fill,Padding=new Padding(0,10,0,0),WrapContents=true};
-            var applyButton=ActionButton("保存并更新右键菜单",Apply);applyButton.Name="ApplyQuickCommands";
-            footer.Controls.Add(desktop);footer.Controls.Add(folders);footer.Controls.Add(mainMenu);footer.SetFlowBreak(mainMenu,true);
-            footer.Controls.Add(applyButton);footer.Controls.Add(ActionButton("预览菜单",PreviewMenu));footer.Controls.Add(ActionButton("移除右键菜单",Unregister));
-            footer.SetFlowBreak(footer.Controls[footer.Controls.Count-1],true);footer.Controls.Add(registrationStatus);
+            var footer=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(0,8,0,0),Margin=Padding.Empty};
+            footer.RowStyles.Add(new RowStyle(SizeType.Absolute,48));footer.RowStyles.Add(new RowStyle(SizeType.Absolute,40));footer.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var menuOptions=new FlowLayoutPanel {Dock=DockStyle.Fill,WrapContents=true,Margin=Padding.Empty};menuOptions.Controls.Add(desktop);menuOptions.Controls.Add(folders);menuOptions.Controls.Add(mainMenu);footer.Controls.Add(menuOptions,0,0);
+            var actions=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=5,RowCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            var applyButton=ActionButton("保存并更新右键菜单",Apply);applyButton.Name="ApplyQuickCommands";applyButton.Margin=new Padding(0,3,8,3);
+            var historyButton=ActionButton("执行记录",()=>{using(var window=new QuickTaskHistoryForm(selected==null?null:selected.Id))window.ShowDialog(this);});historyButton.Name="QuickCommandsHistory";historyButton.Margin=new Padding(0,3,0,3);historyButton.Anchor=AnchorStyles.Right|AnchorStyles.Top;
+            actions.Controls.Add(applyButton,0,0);actions.Controls.Add(ActionButton("预览菜单",PreviewMenu),1,0);actions.Controls.Add(ActionButton("移除右键菜单",Unregister),2,0);actions.Controls.Add(historyButton,4,0);footer.Controls.Add(actions,0,1);footer.Controls.Add(registrationStatus,0,2);
             layout.Controls.Add(footer,0,2);layout.SetColumnSpan(footer,2);Controls.Add(layout);
             list.SelectedIndexChanged+=delegate{if(loading)return;Store();selected=list.SelectedItem as QuickTaskCommand;LoadSelected();};
             Reload(options.Commands.Count>0?options.Commands[0]:null);if(options.Commands.Count==0)Add();
@@ -67,6 +102,13 @@ namespace AgentPal
             FormClosing+=delegate(object sender,FormClosingEventArgs e){if(applying)e.Cancel=true;};
         }
         private bool HasPet(string id){foreach(QuickTaskBinding pet in pets.Items)if(pet.Id==id)return true;return false;}
+        private string BindingCaption(QuickTaskBinding binding)
+        {
+            if(binding.IsTeam)return binding.ToString();
+            string executable=profiles.ExecutablePathFor(binding.Id),settings=profiles.EffectiveSettingsPathFor(binding.Id);
+            return binding+" · "+(String.IsNullOrWhiteSpace(executable)?UiLanguage.Text("自动查找"):Path.GetFileName(executable))+
+                " + "+(String.IsNullOrWhiteSpace(settings)?UiLanguage.Text("默认配置"):Path.GetFileName(settings));
+        }
         private static Label Caption(string text){return new Label {Text=UiLanguage.Text(text),Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};}
         private Button ActionButton(string text,Action action)
         {
@@ -75,11 +117,13 @@ namespace AgentPal
         }
         private void Store()
         {
-            if(selected==null)return;selected.Name=name.Text.Trim();selected.Task=task.Text;
+            if(selected==null||!editing)return;selected.Name=name.Text.Trim();selected.Task=task.Text;
             selected.Companions.Clear();foreach(QuickTaskBinding pet in pets.CheckedItems)selected.Companions.Add(new QuickTaskBinding {Id=pet.Id,Name=pet.Name,IconPath=pet.IconPath,TeamId=pet.TeamId});
         }
         private void LoadSelected()
         {
+            editing=false;loadingBindings=true;
+            multiple.Checked=selected!=null&&selected.Companions.Count>1;
             name.Text=selected==null?"":selected.Name;task.Text=selected==null?"":selected.Task;
             for(int i=0;i<pets.Items.Count;i++)
             {
@@ -87,7 +131,8 @@ namespace AgentPal
                 if(binding!=null&&!String.IsNullOrEmpty(binding.IconPath))pet.IconPath=binding.IconPath;
                 pets.SetItemChecked(i,binding!=null);
             }
-            name.Enabled=task.Enabled=pets.Enabled=selected!=null;
+            loadingBindings=false;multiple.Enabled=false;
+            name.Enabled=task.Enabled=selected!=null;name.ReadOnly=task.ReadOnly=true;pets.Enabled=false;
         }
         private void Reload(QuickTaskCommand choose)
         {
@@ -99,8 +144,9 @@ namespace AgentPal
             Store();if(options.Commands.Count>=20)throw new ArgumentException(UiLanguage.Text("最多设置 20 条快捷命令。"));
             var command=new QuickTaskCommand{Name=UiLanguage.Text("指派任务")};
             if(pets.Items.Count>0){var pet=(QuickTaskBinding)pets.Items[0];command.Companions.Add(new QuickTaskBinding{Id=pet.Id,Name=pet.Name});}
-            options.Commands.Add(command);Reload(command);name.Focus();
+            options.Commands.Add(command);Reload(command);Edit();name.Focus();
         }
+        private void Edit(){if(selected==null)return;editing=true;name.ReadOnly=task.ReadOnly=false;name.Enabled=task.Enabled=pets.Enabled=multiple.Enabled=true;name.Focus();}
         private void Remove(){if(selected==null)return;options.Commands.Remove(selected);Reload(options.Commands.Count>0?options.Commands[0]:null);}
         private void Apply()
         {
@@ -203,7 +249,7 @@ namespace AgentPal
             preview=null;
         }
         private static void DisposeImages(ToolStripItemCollection items){foreach(ToolStripItem item in items){if(item.Image!=null)item.Image.Dispose();var menu=item as ToolStripMenuItem;if(menu!=null)DisposeImages(menu.DropDownItems);}}
-        protected override void Dispose(bool disposing){if(disposing)DisposePreview();base.Dispose(disposing);}
+        protected override void Dispose(bool disposing){if(disposing){DisposePreview();bindingTips.Dispose();}base.Dispose(disposing);}
         internal static string CreateIcon(string characterId,string assetsRoot=null)
         {
             if(characterId.StartsWith("team-",StringComparison.Ordinal))

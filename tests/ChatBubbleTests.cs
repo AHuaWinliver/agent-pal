@@ -92,11 +92,41 @@ internal static class ChatBubbleTests
                 Check(form.ConversationForTest.MessageCount==2,"expanding tools preserves message identities");form.DismissForTest();
             }
             TestFailureReporting(root);
+            TestCompanionActivities(root);
             Console.WriteLine("Chat UI tests passed. No Claude/model calls.");return 0;
         }
         catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
     }
     private static void FindProcesses(Control root,List<CliProcessView> values){foreach(Control control in root.Controls){var process=control as CliProcessView;if(process!=null)values.Add(process);FindProcesses(control,values);}}
+    private static void TestCompanionActivities(string root)
+    {
+        UiLanguage.Set("zh-CN");
+        var first=new ActivityRecord {Title="检查项目",CharacterId="orbit",CharacterConversation=true,State="就绪",Updated=DateTime.Now};first.StartConversation("请检查项目");first.AppendOutput("我会先确认目录，再检查配置。我们一起完成。 🌱");
+        var second=new ActivityRecord {Title="安排日程",CharacterId="spark",CharacterConversation=true,State="就绪",Updated=DateTime.Now,Unread=true};second.StartConversation("规划今天的工作");second.AppendOutput("先留出专注的时间，也别忘了休息。");
+        var extra=new ActivityRecord {Title="同伙伴的另一个会话",CharacterId="orbit",SessionId="fixture",State="就绪",Updated=DateTime.Now};
+        var external=new ActivityRecord {Title="独立终端",State="就绪",Updated=DateTime.Now};
+        using(var form=new ActivityTrayForm())
+        {
+            form.SetActivities(new[]{second,first,extra,external});form.ShowNear(new Rectangle(600,20,96,104),true,true);form.SelectActivity(first);Application.DoEvents();
+            var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            var picker=(ComboBox)typeof(ActivityTrayForm).GetField("companions",flags).GetValue(form);
+            var list=(ListBox)typeof(ActivityTrayForm).GetField("list",flags).GetValue(form);
+            var input=(TextBox)typeof(ActivityTrayForm).GetField("reply",flags).GetValue(form);
+            Check(picker.Items.Count==3&&list.Items.Count==2&&list.Items.Cast<ActivityRecord>().All(a=>a.CharacterId=="orbit"),"activities are isolated by companion with a separate external-session group");
+            input.Text="青衡的草稿";form.SelectActivity(second);Check(list.Items.Count==1&&list.SelectedItem==second&&input.Text=="","opening another companion switches group without leaking a draft");input.Text="绯笺的草稿";
+            second.Unread=true;form.SetActivities(new[]{extra,first,external,second});form.FlushConversationForTest();
+            Check(list.SelectedItem==second&&input.Text=="绯笺的草稿","reordered background activity preserves companion, selection and draft");
+            form.SelectActivity(extra);input.Text="独立会话草稿";form.SelectActivity(second);form.SelectCompanion("orbit");
+            Check(list.SelectedItem==extra&&input.Text=="独立会话草稿","each companion remembers its last selected session");
+            form.SelectActivity(first);Check(input.Text=="青衡的草稿","each conversation restores its own unsent draft");
+            Check(picker.Items[0].ToString().StartsWith("青衡")&&picker.Items[2].ToString().Contains("外部"),"companion ordering matches the product and unassigned records stay external");
+            var bodies=new List<RichTextBox>();Bodies(form.ConversationForTest,bodies);
+            Check(bodies[1].Parent.Parent.Controls.OfType<PictureBox>().Any(p=>p.Visible&&p.Image!=null),"assistant bubbles retain the actual companion portrait");
+            var history=form.Controls.OfType<Button>().First(b=>b.Text.Contains("▾"));history.PerformClick();Application.DoEvents();
+            using(var image=new Bitmap(form.Width,form.Height)){form.DrawToBitmap(image,new Rectangle(Point.Empty,image.Size));image.Save(Path.Combine(root,"activity-companions.png"));}
+            form.SetActivities(new ActivityRecord[0]);form.FlushConversationForTest();Check(list.Items.Count==0&&!input.Enabled&&picker.Items.Count==0,"clearing activities removes stale companions and disables reply");
+        }
+    }
     private static void TestFailureReporting(string root)
     {
         using(var runner=new ClaudeCliRunner())

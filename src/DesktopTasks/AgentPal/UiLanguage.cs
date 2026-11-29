@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -110,6 +110,8 @@ namespace AgentPal
             { "内置伙伴不能删除。", "Built-in companions cannot be deleted." },
             { "点击色块选择颜色；配色会独立保存到当前伙伴。", "Pick a color. Saved for this companion." },
             { "连接异常，正在重试", "Connection issue · retrying" }, { "执行失败", "Request failed" },
+            { "结束本次回复", "Stop response" }, { "正在停止", "Stopping" }, { "已停止", "Stopped" },
+            { "本次回复已由你结束。", "You stopped this response." }, { "无法结束本次回复", "Could not stop this response" },
             { "Claude CLI 已启动，等待响应…", "Claude CLI started · waiting for a response…" },
             { "孙悟空", "Sun Wukong" }, { "行者悟空", "Wayfarer Wukong" },
             { "发送Agent Pal任务", "Send Agent Pal task" },
@@ -335,7 +337,36 @@ namespace AgentPal
             { "使用该伙伴绑定的 Claude 程序和 settings，在下方目录打开原生 CLI。", "Opens native CLI here with this companion's Claude executable and settings." },
             { "右键菜单已更新。Windows 11 中可在“显示更多选项”中找到。", "Menus updated. On Windows 11, look under Show more options." },
             { "最多设置 20 条快捷命令。", "You can create up to 20 quick commands." },
+            { "任务预设词（可编辑，随任务一起发送）", "Task instructions (editable; sent with your task)" },
+            { "多人执行", "Multiple executors" }, { "执行伙伴 / 团队", "Companion / team" },
+            { "预设词与任务的总长度超出限制，请缩短后重试。", "The combined instructions and task exceed the limit. Shorten them and try again." },
+            { "请先说明本次任务的目标、范围、执行步骤和验收方式，再开始执行；保留用户已有改动。如任务使用自定义技能或命令，请通过原生 Skill 工具调用，不可用时说明原因，不要当作 shell 命令执行。", "First describe the goal, scope, steps and acceptance criteria, then execute. Preserve existing user changes. For custom skills or commands, use the native Skill tool; report unavailable skills instead of running slash text as a shell command." },
+            { "正在启动 AgentPal", "Starting AgentPal" },
+            { "正在准备桌面伙伴", "Preparing your companions" },
+            { "正在检查伙伴资源", "Checking companion resources" },
+            { "正在加载伙伴动作", "Loading companion animations" },
+            { "正在恢复界面设置", "Restoring preferences" },
+            { "正在准备菜单与定时任务", "Preparing menus and schedules" },
+            { "正在显示桌面伙伴", "Showing your companion" },
+            { "启动完成", "Ready" },
+            { "执行记录", "Run history" },
+            { "快捷任务执行记录", "Quick-task run history" },
+            { "跳到最新内容", "Jump to latest" },
+            { "打开对应对话", "Open conversation" },
+            { "全部任务", "All tasks" },
+            { "对话快捷切换条", "Conversation navigation" },
+            { "暂无执行记录；从文件夹右键提交任务后会显示在这里。", "No runs yet. Assign a task from a folder to see it here." },
+            { "等待记录", "Waiting for record" },
+            { "已结束", "Ended" },
+            { "正在启动", "Starting" },
+            { "会话窗口已关闭", "Session window closed" },
+            { "团队对话请在 Agent 执行记录中查看。", "View team conversations in Agent run history." },
+            { "原对话窗口暂不可用，请先在任务栏确认其状态，避免重复接续。", "The original conversation window is unavailable. Check it in the taskbar before trying to resume." },
+            { "会话尚未启动完成，请稍后重试。", "The session has not finished starting. Try again shortly." },
+            { "原生 CLI 运行中，等待会话事件", "Native CLI running; waiting for session events" },
             { "协作团队 · {0}", "Agent team · {0}" },
+            { "自动查找", "Auto-detect" }, { "默认配置", "Default settings" },
+            { "完整对话由 Claude Code 保存；AgentPal 仅记录调度和运行状态。请使用相同的 Claude 程序及配置在 CLI 中查看或接续。", "Claude Code stores the full conversation; AgentPal records scheduling and status only. Use the same Claude executable and configuration to view or continue it in the CLI." },
             { "运行批次", "Run batch" },
             { "绑定协作团队的快捷命令，预填任务最多 4000 字。", "Shortcuts bound to a team allow up to 4000 prefilled characters." },
             { "在当前路径交给团队 {0}", "Assign work to team {0} here" },
@@ -416,7 +447,10 @@ namespace AgentPal
             { "事件", "Event" }, { "本地时间，如2026-11-05 09:00", "Local time, e.g. 2026-11-05 09:00" },
             { "重复：once/daily/weekly", "Repeat: once/daily/weekly" }, { "关联 Agent 团队名称（可空）", "Linked team (optional)" },
             { "启动agent-pal", "Launch agent-pal" }, { "安装完成。", "Installation complete." }, { "原安装已备份到：", "Previous installation saved at:" }
-            ,{ "全屏漫游", "Full-screen roaming" }, { "AI 路线和主动发言会使用你配置的 Claude 服务，并可能产生用量。", "AI routes and proactive messages use your configured Claude service and may incur usage." }
+            ,{ "全屏漫游", "Full-screen roaming" }, { "AI 路线和主动发言会使用你配置的 Claude 服务，并可能产生用量。", "AI routes and proactive messages use your configured Claude service and may incur usage." },
+            { "终端输出（兼容）", "Terminal output (legacy)" }, { "终端输出", "Terminal output" }, { "原生 CLI（兼容）", "Native CLI (legacy)" }, { "Windows Terminal · 原生 CLI", "Windows Terminal · Native CLI" },
+            { "置顶", "Pin" }, { "已置顶", "Pinned" }, { "保持此窗口在其他窗口上方", "Keep this window above other windows" },
+            { "快捷任务", "Quick tasks" }, { "默认预设词（可留空）", "Default preset (optional)" }, { "预设词与任务命令之间仅换行一次，一起明文发送。", "The preset and task are sent together as plain text, separated by a single line break." }
         };
         private static readonly Dictionary<string, string> Reverse = BuildReverse();
     }

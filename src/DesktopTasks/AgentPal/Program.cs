@@ -10,8 +10,8 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle(AgentPal.StartupRegistration.DisplayName)]
 [assembly: System.Reflection.AssemblyProduct(AgentPal.StartupRegistration.DisplayName)]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.10.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.10.0")]
 
 namespace AgentPal
 {
@@ -454,7 +454,17 @@ namespace AgentPal
                 StartupRegistration.TryMigrateLegacy();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new PetForm());
+                using(var startup=new StartupDisplay())
+                {
+                    try
+                    {
+                        StartupProgress.Report(5,UiLanguage.Text("正在准备桌面伙伴"));
+                        var pet=new PetForm();
+                        pet.Shown+=delegate{StartupProgress.Report(100,UiLanguage.Text("启动完成"));startup.Dispose();};
+                        Application.Run(pet);
+                    }
+                    catch(Exception ex){startup.Dispose();MessageBox.Show(ex.Message,ProductName,MessageBoxButtons.OK,MessageBoxIcon.Error);Environment.ExitCode=1;}
+                }
             }
         }
 

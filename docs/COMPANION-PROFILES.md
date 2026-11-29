@@ -23,7 +23,7 @@ Open **Claude Code scheduled tasks**, choose **Run as**, and enter the task's ow
 
 The task's saved owner determines its executable and settings when a new run starts. Switching the visible desktop companion does not change that assignment. Editing a task's owner affects future runs; earlier run records retain the original owner. Existing tasks without an owner are assigned to the currently selected companion during migration.
 
-**Run history** contains the saved output and status. Double-click a record to read its transcript. Scheduled output does not open a reply bubble or enter ordinary conversations. Native interactive sessions remain active until the CLI session exits; the first response does not complete the task. Claude Background uses the independent CLI's background job lifecycle.
+**Run history** contains the saved output and status. Double-click a record to read its transcript. Scheduled output does not open a reply bubble or enter ordinary conversations. Native interactive sessions remain active until the CLI session exits; the first response does not complete the task. Claude Background uses the independent CLI's background job lifecycle. AgentPal stores scheduling and status only; the full conversation stays in Claude Code and can be viewed with `claude agents --all` or `claude attach <id>` using the same executable and profile.
 
 Select **Skip overlapping runs** to keep one run active for a task, or **Allow parallel runs** to start another run at the scheduled time. This does not bypass Claude's folder trust or permission prompts.
 
@@ -32,3 +32,5 @@ Select **Skip overlapping runs** to keep one run active for a task, or **Allow p
 Choose **English** or **简体中文** in **Default settings → General**. The selection is saved; task prompts, file paths and conversation contents are preserved. The Windows installer also includes a language selector, an editable installation folder and animated previews using the same character artwork as the application.
 
 Linux support is still undergoing full migration and target-desktop acceptance. See the [Linux compatibility and acceptance guide](LINUX.en.md) before deploying it.
+
+For step-by-step instructions, see the [User Guide](USER-GUIDE.md). Apply keeps the settings window open; OK saves and closes, while Cancel discards later unapplied edits.

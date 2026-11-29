@@ -1,6 +1,68 @@
-﻿# Changelog
+# Changelog
 
 [简体中文](CHANGELOG.zh-CN.md)
+
+## 1.0.10 — 2026-11-29
+
+- Run folder quick tasks and scheduled native CLI sessions in independent Windows Terminal windows, with exact session resume and per-companion configuration.
+- Customize the default task preset and send it with a single line break before the command.
+- View tool progress and navigate quick-task and scheduled-task transcripts, with grouped companion conversations and explicit errors.
+- Stop an owned reply, retain partial output, and keep unrelated Claude processes running.
+- Apply settings without closing; use caption pin controls beside Minimize.
+- Show startup version, real progress and concise feature slides; improve task management and installer presentation.
+
+## 1.0.9 — 2026-11-27
+
+- Visible scheduled tasks now open in an independent Windows Terminal window, including existing PowerShell-mode tasks.
+- New scheduled tasks default to native Claude CLI interaction. Background creation and attach use Windows Terminal too.
+- Preserve native console input/output, Unicode working folders, per-companion configuration, task history and desktop targeting.
+
+## 1.0.8 — Trial
+
+- Stop the current managed response from the conversation window or compact preview.
+- Keep partial replies, drafts and a local cancellation notice; resume the same conversation afterward.
+- Cancellation is limited to the owned CLI process and its tools, without ending unrelated sessions.
+
+## 1.0.7 — Trial
+
+- Separate activity conversations by companion, with portraits, unread counts and per-conversation draft restoration.
+- Keep unassigned external CLI sessions in their own group.
+- Show the installer version beside the brand and in the window title.
+
+## 1.0.6 — Trial
+
+- Quick commands open in view mode; choose Edit before making changes.
+- Added per-run folder, companion and native CLI session history, live process updates and exact-session reopening.
+- Quick and scheduled run details share CLI-style rendering, a conversation navigation rail and jump-to-latest controls.
+- View activity preserves docked or edge-aligned companion positions.
+
+## 1.0.5 — Trial
+
+- Move Folder quick tasks to the companion/tray menu directly below event planning.
+
+## 1.0.4 — Trial
+
+- Faster startup through active-character validation and on-demand animation caches.
+- Responsive startup artwork shows actual loading stages without an artificial delay.
+
+## 1.0.3 — Trial
+
+- Narrower scheduled-task window with reflowed controls and companion portraits instead of full-body artwork.
+
+## 1.0.2 — Trial
+
+- Folder tasks send the visible, editable instructions and task directly to Claude as plain text.
+- Profile summaries use filenames without EXE/JSON prefixes.
+- Opening or dragging a conversation leaves docked companions in place.
+
+## 1.0.1 — Trial
+
+- Folder task bindings show executable and settings filenames.
+- Topmost task input includes local skill/command completion and composition-safe mixed-language input.
+- Agents receive task-overview instructions before executing quick tasks.
+- Apply saves default settings without closing; OK and Cancel retain distinct behavior.
+- Native BG keeps conversations in Claude Code and synchronizes status only.
+- Added bilingual companion user manuals.
 
 ## 1.0.0
 

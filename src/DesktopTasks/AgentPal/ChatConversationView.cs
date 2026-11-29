@@ -66,7 +66,7 @@ namespace AgentPal
                 {
                     if(i>=rows.Count)rows.Add(AddRow(messages[i],activity.CharacterId));
                     string text=messages[i].Text;
-                    if(i==messages.Count-1&&messages[i].Role=="assistant"&&String.IsNullOrEmpty(text))text=!String.IsNullOrEmpty(activity.StatusDetail)?activity.StatusDetail:activity.State=="正在运行"?"正在思考…":"本轮未收到回复。";
+                    if(i==messages.Count-1&&messages[i].Role=="assistant"&&String.IsNullOrEmpty(text))text=activity.State=="已停止"?UiLanguage.Text("本次回复已由你结束。"):activity.State=="正在停止"?UiLanguage.Text("正在停止"):!String.IsNullOrEmpty(activity.StatusDetail)?activity.StatusDetail:activity.State=="正在运行"?"正在思考…":"本轮未收到回复。";
                     rows[i].SetText(text);
                     rows[i].SetNotice(i==messages.Count-1&&messages[i].Role=="assistant"&&!String.IsNullOrEmpty(messages[i].Text)?activity.StatusDetail:null);
                     rows[i].SetProcess(messages[i].Process);
@@ -76,6 +76,8 @@ namespace AgentPal
             if(showTyping&&typing==null)typing=AddRow(new ChatMessage {Role="assistant",Text="正在思考…"},activity.CharacterId);
             if(showTyping&&typing!=null)typing.SetText(!String.IsNullOrEmpty(activity.StatusDetail)?activity.StatusDetail:"正在思考…");
             if(typing!=null)typing.Visible=showTyping;
+            if(activity.State=="已停止"&&messages.Count>0&&messages[messages.Count-1].Role=="user")
+            {if(typing==null)typing=AddRow(new ChatMessage {Role="assistant",Text=UiLanguage.Text("本次回复已由你结束。")},activity.CharacterId);showTyping=true;typing.Visible=true;typing.SetText(UiLanguage.Text("本次回复已由你结束。"));}
             LayoutRows(follow);
         }
         private ChatMessageRow AddRow(ChatMessage message,string characterId)

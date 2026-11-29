@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -67,11 +67,9 @@ namespace AgentPal
                     if (!String.IsNullOrEmpty(snapshot.SessionId)) run.BackgroundSessionId = snapshot.SessionId;
                     run.BackgroundState = snapshot.State;
                     string content = "[Claude Background] " + snapshot.Status + "\r\n任务目录：" + task.WorkingDirectory + "\r\n" +
-                        (String.IsNullOrEmpty(run.BackgroundJobId) ? "" : "会话 ID：" + run.BackgroundJobId + "（可在历史对话窗口打开原生会话）\r\n") + "\r\n" +
-                        (String.IsNullOrWhiteSpace(snapshot.Output) ? run.BackgroundOutput : snapshot.Output);
-                    if (!String.IsNullOrWhiteSpace(snapshot.Output)) run.BackgroundOutput = snapshot.Output;
-                    // logs is a recent terminal snapshot, not a stream of deltas.
-                    // Replace it rather than appending and duplicating each poll.
+                        (String.IsNullOrEmpty(run.BackgroundJobId) ? "" : "会话 ID：" + run.BackgroundJobId + "\r\nclaude agents --all\r\nclaude attach " + run.BackgroundJobId + "\r\n") + "\r\n" +
+                        UiLanguage.Text("完整对话由 Claude Code 保存；AgentPal 仅记录调度和运行状态。请使用相同的 Claude 程序及配置在 CLI 中查看或接续。") + "\r\n" + snapshot.Output;
+                    run.BackgroundOutput = "";
                     claudeTaskService.UpdateRunProgress(task, run.Id, content);
                     if (snapshot.Finished)
                     {
@@ -112,11 +110,12 @@ namespace AgentPal
                 throw new ArgumentException("合并后的 Claude 后台配置超过 2 MiB。");
             string prompt = "你正在执行桌面伙伴的定时任务。从以下目录启动：" + directory + "。遵循 Claude Background 的工作区隔离机制，并在总结中说明实际工作目录。任务：" + task.Prompt;
             prompt = prompt.Replace("\r", " ").Replace("\n", " ");
+            string terminalToken="AgentPalBg-"+Guid.NewGuid().ToString("N");
             string desktopScript = "";
             if (task.DesktopNumber > 0)
             {
                 Guid target = VirtualDesktopService.ResolveDesktop(task.DesktopNumber);
-                desktopScript = "$placer=Start-Process -FilePath '" + typeof(Program).Assembly.Location.Replace("'", "''") + "' -ArgumentList @('--place-task-console','" + target.ToString("D") + "','\"" + log + ".desktop\"',[string]$PID) -WindowStyle Hidden -Wait -PassThru; if($placer.ExitCode -ne 0){throw '启动窗口虚拟桌面定位失败，未创建任务。'}; ";
+                desktopScript = "$placer=Start-Process -FilePath '" + typeof(Program).Assembly.Location.Replace("'", "''") + "' -ArgumentList @('--place-task-terminal','" + target.ToString("D") + "','\"" + log + ".desktop\"','"+terminalToken+"') -WindowStyle Hidden -Wait -PassThru; if($placer.ExitCode -ne 0){throw '启动窗口虚拟桌面定位失败，未创建任务。'}; ";
             }
             string script = "$code=1; $utf8=New-Object Text.UTF8Encoding($false); $OutputEncoding=$utf8; [Console]::InputEncoding=$utf8; [Console]::OutputEncoding=$utf8; " +
                 "try { $ErrorActionPreference='Stop'; Set-Location -LiteralPath '" + directory.Replace("'", "''") + "'; $env:PWD='" + directory.Replace("'", "''") + "'; " +
@@ -137,8 +136,7 @@ namespace AgentPal
             File.WriteAllText(path, "正在创建 Claude 托管的原生后台会话。\r\n", new UTF8Encoding(false));
             File.WriteAllText(path + ".ps1", script, new UTF8Encoding(true));
             File.WriteAllText(settings, merged, new UTF8Encoding(false));
-            return new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "conhost.exe"), "powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File \"" + path + ".ps1\"")
-            { WorkingDirectory = directory, UseShellExecute = true, CreateNoWindow = false, WindowStyle = ProcessWindowStyle.Normal };
+            return BuildTaskTerminalStartInfo(directory,terminalToken,path+".ps1",false);
         }
 
         private static void RemoveBackgroundLaunchSettings(string logPath)
@@ -162,8 +160,7 @@ namespace AgentPal
             string settings = ClaudeSettingsFile.CurrentPath(run.CharacterId);
             string script = "$ErrorActionPreference='Stop'; $utf8=New-Object Text.UTF8Encoding($false); $OutputEncoding=$utf8; [Console]::InputEncoding=$utf8; [Console]::OutputEncoding=$utf8; Set-Location -LiteralPath '" + directory.Replace("'", "''") + "'; " +
                 ClaudeSettingsFile.PowerShellSetup(settings, command) + "try { & '" + command.Replace("'", "''") + "' " + (settings.Length == 0 ? "" : "--settings $agentPalSettings ") + "attach '" + run.BackgroundJobId + "' } finally { Remove-Item Env:AGENT_PAL_PET_SETTINGS_FILE -ErrorAction SilentlyContinue }";
-            return new ProcessStartInfo("powershell.exe", "-NoLogo -NoProfile -NoExit -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)))
-            { WorkingDirectory = directory, UseShellExecute = true, WindowStyle = ProcessWindowStyle.Normal };
+            return BuildTaskTerminalCommand(directory,"AgentPal Background", "-NoLogo -NoProfile -NoExit -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(script)));
         }
     }
 }

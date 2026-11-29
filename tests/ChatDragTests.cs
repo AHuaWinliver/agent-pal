@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 using System;
 using System.Drawing;
 using System.IO;
@@ -74,6 +74,8 @@ internal static class ChatDragTests
                 Call(pet,"TrayMouseClick",tray,new MouseEventArgs(MouseButtons.Left,1,0,0,0));Application.DoEvents();
                 Check(tray.ContextMenuStrip==pet.ContextMenuStrip&&pet.ContextMenuStrip.Visible,"single left tray click opens the pet's shared settings menu");
                 pet.ContextMenuStrip.Close();Application.DoEvents();
+                var shortcut=pet.ContextMenuStrip.Items["QuickTaskSettings"];
+                Check(shortcut!=null&&pet.ContextMenuStrip.Items.IndexOf(shortcut)==pet.ContextMenuStrip.Items.IndexOfKey("EventPlanning")+1,"folder quick tasks appears directly below event planning in the shared pet/tray menu");
                 var sizes=(ToolStripMenuItem)pet.ContextMenuStrip.Items["QuickPetSize"];
                 var reduced=(ToolStripMenuItem)pet.ContextMenuStrip.Items["QuickReduceMotion"];
                 var monitor=(ToolStripMenuItem)pet.ContextMenuStrip.Items["QuickMonitorExternal"];
@@ -101,6 +103,22 @@ internal static class ChatDragTests
                 Call(pet,"FinishChatGroupDrag");Check(!(bool)Field(pet,"chatGroupDragging")&&form.PinnedOpen,"release clears linkage and leaves chat open");
                 // An oversized old arrangement is compacted onto the destination display on release.
                 Call(pet,"BeginChatGroupDrag");pet.Location=new Point(live.Left-1000,live.Top-1000);Call(pet,"FinishChatGroupDrag");Check(live.Contains(pet.Bounds)&&live.Contains(form.Bounds),"release repairs off-screen pair and keeps title/pet visible");
+                foreach(string edgeName in new[]{"left","right","top","bottom"})
+                {
+                    var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                    pet.Location=new Point(edgeName=="right"?live.Right-pet.Width:live.Left,edgeName=="bottom"?live.Bottom-pet.Height:live.Top);
+                    typeof(PetForm).GetField("dockedEdge",flags).SetValue(pet,edgeName);
+                    Point parked=pet.Location;
+                    ((ToolStripMenuItem)pet.ContextMenuStrip.Items["ViewActivity"]).PerformClick();Call(pet,"MaintainPetVisibility");Application.DoEvents();
+                    Check(pet.Location==parked&&(string)Field(pet,"dockedEdge")==edgeName,"View activity route preserves dock state: "+edgeName);
+
+                    form.ShowNear(pet.Bounds);Application.DoEvents();
+                    Check(pet.Location==parked&&(string)Field(pet,"dockedEdge")==edgeName&&live.Contains(form.Bounds),"docked "+edgeName+": opening a conversation keeps the pet docked and clamps only the window");
+                    Call(pet,"BeginChatGroupDrag");
+                    form.Location=(Point)Call(pet,"MoveChatGroupToArea",new Point(live.Left+40,live.Top+40),live);Call(pet,"FinishChatGroupDrag");
+                    Check(pet.Location==parked&&(string)Field(pet,"dockedEdge")==edgeName,"dragging a docked conversation does not pull its companion from the edge");
+                    typeof(PetForm).GetField("dockedEdge",flags).SetValue(pet,"");
+                }
                 Call(pet,"BeginChatGroupDrag");Call(pet,"HidePet");Call(pet,"FinishChatGroupDrag");Check(!pet.Visible&&!form.Visible,"hiding during drag never reopens pet or conversation");
                 pet.ContextMenuStrip.Close();Application.DoEvents();
                 Call(pet,"TrayMouseClick",tray,new MouseEventArgs(MouseButtons.Left,1,0,0,0));Application.DoEvents();

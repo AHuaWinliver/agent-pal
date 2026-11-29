@@ -68,7 +68,17 @@ if(-not $SkipShellExtension -and $env:AGENT_PAL_SHELL_SIGNER){
 if (-not $SkipInstaller) {
     $payloadZip = Join-Path $build 'AgentPalPayload.zip'
     if (Test-Path -LiteralPath $payloadZip) { Remove-Item -LiteralPath $payloadZip }
-    Compress-Archive -Path (Join-Path $payload '*') -DestinationPath $payloadZip -CompressionLevel Optimal
+    # Windows PowerShell Compress-Archive can store backslashes. The installer
+    # preview uses ZIP-standard forward-slash entry names on every runtime.
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive=[IO.Compression.ZipArchive]::new([IO.File]::Create($payloadZip),[IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach($file in Get-ChildItem -LiteralPath $payload -Recurse -File) {
+            $relative=$file.FullName.Substring($payload.Length+1).Replace('\','/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$file.FullName,$relative,[IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $archive.Dispose() }
     $installer = Join-Path $release ('agent-pal-' + $shortVersion + '-Setup.exe')
     & $csc /nologo /target:winexe /platform:anycpu /optimize+ /win32icon:$icon /out:$installer /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "/resource:$payloadZip,AgentPalPayload.zip" "/resource:$root/docs/images/desktop-chat.png,AgentPal.Setup.Chat.png" "/resource:$root/docs/images/folder-task.png,AgentPal.Setup.Folder.png" "/resource:$root/docs/images/scheduled-tasks.png,AgentPal.Setup.Schedules.png" "/resource:$root/docs/images/agent-batches.png,AgentPal.Setup.Workspace.png" "/resource:$root/art/branding/agentpal-wordmark.png,AgentPal.Brand.Wordmark.png" "/resource:$root/art/branding/agentpal-mark.png,AgentPal.Brand.Mark.png" (Join-Path $root 'src\DesktopTasks\AgentPal.Installer\Program.cs') (Join-Path $root 'src\DesktopTasks\AgentPal\StartupRegistration.cs') (Join-Path $root 'src\DesktopTasks\AgentPal.Installer\InstallerForm.cs') (Join-Path $root 'src\DesktopTasks\AgentPal\UiLanguage.cs') (Join-Path $root 'src/DesktopTasks/AgentPal/BrandAssets.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
