@@ -1,6 +1,6 @@
 # AgentPal User Guide
 
-Windows 1.0.8 trial. This companion manual is prepared for a later GitHub upload. This delivery does not publish a release.
+Complete illustrated guide for AgentPal 1.0.10 on Windows.
 
 [简体中文：完整操作手册](USER-GUIDE.zh-CN.md) · [Overview](../README.md) · [Character customization](CHARACTER-CUSTOMIZATION.md)
 
@@ -10,12 +10,12 @@ AgentPal connects your existing Claude Code installation to animated Windows com
 
 ![AgentPal setup version](images/manual-installer-version.en.png)
 
-1. Close the old application. Run `agent-pal-1.0.8-Setup.exe`, choose a language and destination, then install.
+1. Close the old application. Run `agent-pal-1.0.10-Setup.exe`, choose a language and destination, then install.
 2. Open **Default settings** from the companion or tray menu.
 3. Under **Agents**, select global defaults or a companion and choose a Claude executable and JSON file.
 4. Click **Apply** and test a normal conversation before scheduling tasks.
 
-Use a Windows desktop with .NET Framework 4.x. Intranet deployments need their own CLI dependencies, credentials and model gateway. The optional Windows 11 x64 native menu extension uses the existing project preview signature; see [deployment requirements](NATIVE-MENUS.md). This trial installer does not have a commercial public code-signing identity.
+Use a Windows desktop with .NET Framework 4.x. Intranet deployments need their own CLI dependencies, credentials and model gateway. The optional Windows 11 x64 native menu extension uses the existing project preview signature; see [deployment requirements](NATIVE-MENUS.md). The installer does not have a commercial public code-signing identity.
 
 ![Settings](images/manual-default-settings.png)
 
@@ -23,7 +23,7 @@ Use a Windows desktop with .NET Framework 4.x. Intranet deployments need their o
 
 Executable and settings inheritance are independent: blank companion fields inherit global values; a blank global executable enables discovery, and blank global JSON uses Claude defaults. Invalid explicit paths report an error.
 
-General controls language, startup, working directory and external-session monitoring. Agents holds CLI profiles. Appearance controls size, opacity, trails and reduced motion. Behavior holds proactive messages and roaming preferences.
+General controls language, startup, working directory and external-session monitoring. Agents holds CLI profiles. Appearance controls size, opacity, trails and reduced motion. Behavior holds proactive messages and roaming preferences. Quick tasks holds the editable default task preset.
 
 ## Folder quick tasks
 
