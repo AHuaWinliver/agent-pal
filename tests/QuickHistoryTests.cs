@@ -26,6 +26,7 @@ internal static class QuickHistoryTests
             if(Environment.GetEnvironmentVariable("AGENT_PAL_TEST_MODE")!="1")throw new Exception("Isolated mode required");
             Application.EnableVisualStyles();Directory.CreateDirectory(Program.StateDirectory);
             string folder=Path.Combine(Program.StateDirectory,"项目 中文 folder");Directory.CreateDirectory(folder);
+            string directoryToken=Guid.NewGuid().ToString("N");File.WriteAllText(Path.Combine(folder,"cwd-proof.txt"),directoryToken);
             string settings=Path.Combine(folder,"selected.json");File.WriteAllText(settings,"{\"model\":\"fixture-only\"}");string original=File.ReadAllText(settings);
             var profile=new IntegrationPreferences();profile.SetExecutablePath("orbit",Assembly.GetExecutingAssembly().Location);profile.SetSettingsPath("orbit",settings);profile.Save();
             QuickTaskPresetStore.Save("Custom preset`r`nSecond paragraph".Replace("`r`n","\r\n"));Check(QuickTaskLaunch.DefaultPreset.Contains("Custom preset"),"custom preset persists outside CLI settings");QuickTaskPresetStore.Save("");Check(QuickTaskLaunch.DefaultPreset=="","empty custom preset stays empty");
@@ -60,7 +61,7 @@ internal static class QuickHistoryTests
             var tty=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(proof));
             Check(!String.IsNullOrEmpty(Convert.ToString(tty["Terminal"]))&&!(bool)tty["Input"]&&!(bool)tty["Output"]&&(int)tty["Columns"]>0,"WT_SESSION, native input/output and console dimensions are available");
             Check(((System.Collections.IList)tty["Args"])[0].ToString()=="预设词\n检查当前项目","preset and task retain a single line break in native argv");
-            Check((string)tty["Cwd"]==folder,"folder shortcut retains its Unicode working directory: expected "+folder+", actual "+tty["Cwd"]);
+            Check((string)tty["DirectoryToken"]==directoryToken,"folder shortcut retains its Unicode working directory: expected "+folder+", actual "+tty["Cwd"]);
             Check(VirtualDesktopService.FindTaskTerminalWindow("AgentPalQuick-"+run.Id)!=IntPtr.Zero,"live task has its own identifiable Terminal window");
             QuickTaskRunStore.Open(run);
             Check(!File.Exists(QuickTaskRunStore.Log(run)+".exit"),"open live history activates existing Terminal without starting another session");
@@ -116,7 +117,7 @@ internal static class QuickHistoryTests
             NativeTaskHooks.Publish(name,serializer.Serialize(value));
         };
         string log=Environment.GetEnvironmentVariable("AGENT_PAL_PET_NATIVE_RUN_LOG");
-        File.WriteAllText(log+".tty-proof",serializer.Serialize(new{Terminal=Environment.GetEnvironmentVariable("WT_SESSION"),Input=Console.IsInputRedirected,Output=Console.IsOutputRedirected,Columns=Console.WindowWidth,Cwd=Environment.CurrentDirectory,Args=args,ClassicConsole=NativeVisibleConsole()}));
+        File.WriteAllText(log+".tty-proof",serializer.Serialize(new{Terminal=Environment.GetEnvironmentVariable("WT_SESSION"),Input=Console.IsInputRedirected,Output=Console.IsOutputRedirected,Columns=Console.WindowWidth,Cwd=Environment.CurrentDirectory,DirectoryToken=File.ReadAllText(Path.Combine(Environment.CurrentDirectory,"cwd-proof.txt")),Args=args,ClassicConsole=NativeVisibleConsole()}));
         Console.OutputEncoding=new UTF8Encoding(false);Console.WriteLine("\u001b[32mAgentPal · 原生 CLI 中文 English ✅\u001b[0m");Console.Write("\u001b[1A\u001b[2K原生光标更新 · Ready\n");
         var hold=Stopwatch.StartNew();while(!File.Exists(log+".continue")&&hold.ElapsedMilliseconds<10000)Thread.Sleep(30);
         hook("SessionStart",new{});hook("UserPromptSubmit",new {prompt="Inspect workspace"});hook("PreToolUse",new {tool_name="Read",tool_input=new {file_path="README.md"}});

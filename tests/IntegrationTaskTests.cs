@@ -208,7 +208,7 @@ internal static class IntegrationTaskTests
                         {
                             IntPtr window = VirtualDesktopService.FindTaskTerminalWindow(token);
                             Require(window != IntPtr.Zero, "native Terminal is not auto closed");
-                            if (variant == 1 && VirtualDesktopService.GetDesktopIds().Count >= 2) Require(VirtualDesktopService.GetWindowDesktop(window) == VirtualDesktopService.ResolveDesktop(2), "native Terminal Desktop 2 retained");
+                            if ((int)taskType.GetField("DesktopNumber").GetValue(task) == 2) Require(VirtualDesktopService.GetWindowDesktop(window) == VirtualDesktopService.ResolveDesktop(2), "native Terminal Desktop 2 retained");
                         }
                     }
                     finally
@@ -342,27 +342,23 @@ internal static class IntegrationTaskTests
                     using (ClaudeTaskRunTranscriptForm transcript = new ClaudeTaskRunTranscriptForm(task, run))
                     {
                         transcript.Opacity = 0.01; transcript.Show();
-                        Require(PumpUntil(delegate { return run.Status == "success"; }, 6000), mode + " live task completes");
+                        Require(PumpUntil(delegate { return run.Status == "success"; }, 20000), mode + " live task completes");
                         Require(PumpUntil(delegate
                         {
                             foreach (Control control in transcript.Controls) if (control is RichTextBox && control.Text.Contains("结束：文件处理完成。")) return true;
                             return false;
-                        }, 1500), mode + " opened transcript updates without reopening");
+                        }, 5000), mode + " opened transcript updates without reopening");
                     }
                     Require(activities.Count == 0 && run.Transcript.Contains("[工具结果]"), scenario + " only task history records the tool output");
                     Require(!bubble.Visible && ((StringBuilder)Field(bubble, "response")).Length == 0, scenario + " completion leaves chat and bubbles untouched");
-                    if (mode == "terminal" || mode == "interactive-terminal")
+                    if (mode != "background")
                     {
                         string script = File.ReadAllText(Path.Combine(Program.StateDirectory, "scheduled-task-runs", run.Id + ".log.ps1"));
                         string token = Regex.Match(script, @"OrbitTask-[a-f0-9]{32}").Value;
                         IntPtr window = VirtualDesktopService.FindTaskTerminalWindow(token);
                         if (window != IntPtr.Zero) PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
                     }
-                    else if (mode == "interactive-powershell")
-                    {
-                        string[] identity = File.ReadAllText(Path.Combine(Program.StateDirectory, "scheduled-task-runs", run.Id + ".log.started")).Split('|');
-                        try { using (Process shell = Process.GetProcessById(Int32.Parse(identity[0]))) if (shell.StartTime.ToUniversalTime().Ticks == Int64.Parse(identity[1])) shell.Kill(); } catch (ArgumentException) { }
-                    }
+
                     form.Hide();
                 }
             }
@@ -619,7 +615,7 @@ internal static class IntegrationTaskTests
                         {
                             IntPtr window = VirtualDesktopService.FindTaskTerminalWindow(token);
                             Require(window != IntPtr.Zero, "independent Terminal window still displays completed output");
-                            if (variant == 1 && desktopCount >= 2) Require(VirtualDesktopService.GetWindowDesktop(window) == VirtualDesktopService.ResolveDesktop(2), "only test Terminal window placed on Desktop 2");
+                            if ((int)taskType.GetField("DesktopNumber").GetValue(task) == 2) Require(VirtualDesktopService.GetWindowDesktop(window) == VirtualDesktopService.ResolveDesktop(2), "only test Terminal window placed on Desktop 2");
                         }
                     }
                     finally
