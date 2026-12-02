@@ -16,7 +16,9 @@ foreach($pose in $poses){
 $right=@($poses | Where-Object arm -EQ 0);$extent=$right | ForEach-Object {$_.palm.X} | Measure-Object -Minimum -Maximum
 if($extent.Maximum-$extent.Minimum -lt 100){throw 'Staff animation lost its full arm swing'}
 foreach($file in Get-ChildItem -LiteralPath (Join-Path $stage 'sun-wukong') -Filter *.png -Recurse){
- $relative=$file.FullName.Substring((Join-Path $stage 'sun-wukong').Length+1)
+ # TEMP may use an 8.3 alias while FileInfo expands the full path. Exported
+ # frames have exactly one state directory; avoid mixing those path lengths.
+ $relative=if($file.Directory.Name -eq 'sun-wukong'){$file.Name}else{Join-Path $file.Directory.Name $file.Name}
  $bundled=Join-Path $root ('art/bundled/companions/sun-wukong/'+$relative)
  if((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $bundled).Hash){throw ('Bundled animation differs from renderer: '+$relative)}
 }
