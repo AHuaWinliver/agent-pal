@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 namespace AgentPal
 {
-    internal class AppWindow:Form
+    internal class AppWindow:PinnedCaptionWindow
     {
         private readonly Timer entrance=new Timer {Interval=15};
         private readonly Stopwatch clock=new Stopwatch();

@@ -16,10 +16,17 @@ namespace AgentPal
             activityTray.HeaderDragLocationRequested+=MoveChatGroupDrag;
             activityTray.HeaderDragFinished+=FinishChatGroupDrag;
             activityTray.CompanionPositionRequested+=PlacePetAboveConversation;
+            activityTray.PreserveCompanionPosition=KeepConversationAnchor;
+        }
+        private bool KeepConversationAnchor()
+        {
+            if(!String.IsNullOrEmpty(dockedEdge))return true;
+            var area=Screen.FromRectangle(Bounds).WorkingArea;
+            return Left<=area.Left+8||Right>=area.Right-8||Top<=area.Top+8||Bottom>=area.Bottom-8;
         }
         private void PlacePetAboveConversation(Point location)
         {
-            if(closingPet||IsDisposed||userHidden||!Visible||reminderOverlay!=null||Location==location)return;
+            if(closingPet||IsDisposed||userHidden||!Visible||reminderOverlay!=null||KeepConversationAnchor()||Location==location)return;
             placingConversation=true;
             try
             {
@@ -31,7 +38,7 @@ namespace AgentPal
         private void BeginChatGroupDrag()
         {
             chatGroupDragging=true;
-            chatDragLinked=Visible&&!userHidden&&reminderOverlay==null;
+            chatDragLinked=Visible&&!userHidden&&reminderOverlay==null&&!KeepConversationAnchor();
             if(chatDragLinked){CancelWander();ReleaseEdgeDock();replyBubble.Hide();quoteBubble.Hide();}
             chatDragDialog=activityTray.Bounds;chatDragPet=Bounds;
             chatDragArea=Screen.FromRectangle(activityTray.Bounds).WorkingArea;

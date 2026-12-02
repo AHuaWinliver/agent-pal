@@ -10,8 +10,8 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle(AgentPal.StartupRegistration.DisplayName)]
 [assembly: System.Reflection.AssemblyProduct(AgentPal.StartupRegistration.DisplayName)]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.10.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.10.0")]
 
 namespace AgentPal
 {
@@ -328,7 +328,7 @@ namespace AgentPal
                 ScheduledClaudeTask loadedInterval = new List<ScheduledClaudeTask>(second.Tasks).Find(delegate(ScheduledClaudeTask item) { return item.Prompt == "interval task"; });
                 bool valid = second.Tasks.Count == 3 && due == 1 && loadedDaily != null && loadedInterval != null && loadedInterval.RunMode == "powershell" && loadedInterval.OverlapMode == "parallel" && loadedInterval.History != null && loadedInterval.History.Count == 1 && loadedInterval.History[0].Status == "success" && loadedInterval.History[0].RunMode == "powershell" && loadedInterval.History[0].Summary.Contains("completed") && loadedInterval.History[0].Transcript.Contains("completed") && ClaudeTaskRunTranscriptForm.BuildTranscript(loadedInterval, loadedInterval.History[0]).Contains(UiLanguage.Text("Claude 回复：")) && loadedInterval.History[0].WorkingDirectory == loadedInterval.WorkingDirectory && loadedInterval.History[0].Prompt == "interval task" &&
                     loadedDaily.OverlapMode == "block" && loadedDaily.History != null && loadedDaily.History.Count == 1 && loadedDaily.History[0].Status == "skipped" && loadedDaily.History[0].StatusText == "已跳过" && skippedRecord.StatusText == "已跳过" &&
-                    visibleInfo.UseShellExecute && !visibleInfo.CreateNoWindow && visibleInfo.WindowStyle == ProcessWindowStyle.Normal && visibleInfo.Arguments.Contains("-File") && String.Equals(visibleInfo.WorkingDirectory, Program.StateDirectory, StringComparison.OrdinalIgnoreCase) && visibleScript.Contains("Set-Location -LiteralPath") && visibleScript.Contains(Program.StateDirectory.Replace("'", "''")) && visibleScript.Contains("AGENT_PAL_PET_INTERNAL_TASK_ID") && visibleScript.Contains(interval.Id) && visibleScript.Contains("-p $prompt") && !visibleScript.Contains("$prompt |") && visibleScript.Contains("--output-format stream-json") && visibleScript.Contains("--include-partial-messages") &&
+                    visibleInfo.UseShellExecute && !visibleInfo.CreateNoWindow && visibleInfo.WindowStyle == ProcessWindowStyle.Normal && Path.GetFileName(visibleInfo.FileName).Equals("wt.exe", StringComparison.OrdinalIgnoreCase) && visibleInfo.Arguments.Contains("-EncodedCommand") && String.Equals(visibleInfo.WorkingDirectory, Program.StateDirectory, StringComparison.OrdinalIgnoreCase) && visibleScript.Contains("Set-Location -LiteralPath") && visibleScript.Contains(Program.StateDirectory.Replace("'", "''")) && visibleScript.Contains("AGENT_PAL_PET_INTERNAL_TASK_ID") && visibleScript.Contains(interval.Id) && visibleScript.Contains("-p $prompt") && !visibleScript.Contains("$prompt |") && visibleScript.Contains("--output-format stream-json") && visibleScript.Contains("--include-partial-messages") &&
                     markedBackgroundInfo.EnvironmentVariables["AGENT_PAL_PET_INTERNAL_TASK_ID"] == interval.Id && Program.ShouldSuppressHook(interval.Id) && !Program.ShouldSuppressHook(null) &&
                     ClaudeTaskService.CalculateNextRun(daily, monday) == monday.Date.AddHours(10) &&
                     ClaudeTaskService.CalculateNextRun(weekly, monday) == monday.Date.AddDays(2).AddHours(11).AddMinutes(30) &&
@@ -454,7 +454,17 @@ namespace AgentPal
                 StartupRegistration.TryMigrateLegacy();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new PetForm());
+                using(var startup=new StartupDisplay())
+                {
+                    try
+                    {
+                        StartupProgress.Report(5,UiLanguage.Text("正在准备桌面伙伴"));
+                        var pet=new PetForm();
+                        pet.Shown+=delegate{StartupProgress.Report(100,UiLanguage.Text("启动完成"));startup.Dispose();};
+                        Application.Run(pet);
+                    }
+                    catch(Exception ex){startup.Dispose();MessageBox.Show(ex.Message,ProductName,MessageBoxButtons.OK,MessageBoxIcon.Error);Environment.ExitCode=1;}
+                }
             }
         }
 

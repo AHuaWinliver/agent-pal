@@ -95,6 +95,8 @@ internal static class DragGaitTests
             ((Button)settings.Controls.Find("ApplySettings", true).Single()).PerformClick(); Application.DoEvents();
             var alpha = typeof(PetForm).GetProperty("PetWindowAlpha", BindingFlags.NonPublic | BindingFlags.Instance);
             Check((byte)alpha.GetValue(pet, null) == 255, "opacity setting keeps an undocked pet fully visible");
+            Check(settings.Visible,"Apply leaves settings open while editing pauses companion movement");
+            settings.Close();Application.DoEvents();
             pet.Location = new Point(area.Left, area.Top + 100);
             Check((bool)Call(pet, "TryDockAtScreenEdge") && (byte)alpha.GetValue(pet, null) == 153 && pet.LayeredRenderSucceeded, "docking applies the selected alpha in the layered renderer");
             Call(pet, "ReleaseEdgeDock");

@@ -18,9 +18,9 @@ namespace AgentPal
             if (!UiLanguage.IsEnglish) return ClaudeTaskService.RunModeLabel(mode);
             switch (ClaudeTaskService.NormalizeRunMode(mode))
             {
-                case "interactive-powershell": return "CLI · PowerShell";
-                case "interactive-terminal": return "CLI · Terminal";
-                case "powershell": return "PowerShell";
+                case "interactive-powershell": return "CLI · Windows Terminal (legacy)";
+                case "interactive-terminal": return "CLI · Windows Terminal";
+                case "powershell": return "Terminal output (legacy)";
                 case "terminal": return "Terminal";
                 case "claude-background": return "Claude BG";
                 default: return "Background";

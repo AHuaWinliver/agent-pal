@@ -219,9 +219,12 @@ namespace AgentPal
         {
             // Only a fresh Terminal window carrying this run's unguessable
             // title token can be moved. Never target the user's existing tabs.
-            if (String.IsNullOrEmpty(token) || !token.StartsWith("OrbitTask-", StringComparison.Ordinal)) return IntPtr.Zero;
+            if (String.IsNullOrEmpty(token)) return IntPtr.Zero;
+            string prefix=null;
+            foreach(string candidate in new[]{"OrbitTask-","AgentPalTask-","AgentPalBg-","AgentPalQuick-"})
+                if(token.StartsWith(candidate,StringComparison.Ordinal)){prefix=candidate;break;}
             Guid id;
-            if (!Guid.TryParseExact(token.Substring("OrbitTask-".Length), "N", out id)) return IntPtr.Zero;
+            if(prefix==null||!Guid.TryParseExact(token.Substring(prefix.Length),"N",out id))return IntPtr.Zero;
             IntPtr match = IntPtr.Zero;
             EnumWindows(delegate(IntPtr window, IntPtr parameter)
             {

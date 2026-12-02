@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -16,6 +16,14 @@ namespace AgentPal
     }
     internal static class QuickTaskLaunch
     {
+        internal static string BuiltInPreset {get{return UiLanguage.Text("请先说明本次任务的目标、范围、执行步骤和验收方式，再开始执行；保留用户已有改动。如任务使用自定义技能或命令，请通过原生 Skill 工具调用，不可用时说明原因，不要当作 shell 命令执行。");}}
+        internal static string DefaultPreset {get{return QuickTaskPresetStore.Load();}}
+        internal static string QuoteArgument(string value)
+        {
+            var result=new StringBuilder("\"");int slashes=0;
+            foreach(char c in value){if(c=='\\'){slashes++;continue;}if(c=='"')result.Append('\\',slashes*2+1);else result.Append('\\',slashes);result.Append(c);slashes=0;}
+            result.Append('\\',slashes*2);return result.Append('"').ToString();
+        }
         internal static string Relaunch(QuickTaskCommand command,QuickTaskBinding binding,string directory)
         {
             // Shell's relaunch property has a short length limit. Keep long,
@@ -40,9 +48,17 @@ namespace AgentPal
             if(String.IsNullOrWhiteSpace(task)||task.Length>8000)throw new ArgumentException(UiLanguage.Text("请输入任务，最多 8000 字。"));
             ClaudeCliRunner.RequireClaudeCommand(characterId);
             ClaudeSettingsFile.CurrentPath(characterId);
-            string file=Path.Combine(Program.StateDirectory,"quick-task-requests",Guid.NewGuid().ToString("N")+".json");
-            WorkshopFiles.Save(file,new { Task=task,WorkingDirectory=cwd,Companion=characterId,Submitted=DateTime.UtcNow.ToString("o") });
-            return PetForm.BuildTerminalStartInfo(cwd,characterId,file);
+            ProcessStartInfo info=PetForm.BuildTerminalStartInfo(cwd,characterId,task);
+            if(info.Arguments.Length>24000)
+            {
+                string encoded=info.Arguments.Substring(info.Arguments.IndexOf("-EncodedCommand ",StringComparison.Ordinal)+16);
+                string script=Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
+                string folder=Path.Combine(Program.StateDirectory,"quick-task-launches");Directory.CreateDirectory(folder);
+                string file=Path.Combine(folder,Guid.NewGuid().ToString("N")+".ps1");
+                File.WriteAllText(file,"try { "+script+" } finally { Remove-Item -LiteralPath $PSCommandPath -ErrorAction SilentlyContinue }",new UTF8Encoding(true));
+                info.Arguments="-NoLogo -NoExit -ExecutionPolicy Bypass -File "+QuoteArgument(file);
+            }
+            return info;
         }
         internal static bool Handle(string[] args)
         {
@@ -86,7 +102,7 @@ namespace AgentPal
                 QuickTaskWindow.SetCompanionIdentity(binding.Id);
                 Application.EnableVisualStyles();
                 using(var window=new QuickTaskRequestForm(command,binding,directory,delegate(string task)
-                    {if(binding.IsTeam)QuickTeamTasks.Submit(command,binding,directory,task);else Process.Start(BuildStartInfo(directory,binding.Id,task));}))
+                    {QuickTaskRunStore.Launch(command,binding,directory,task);}))
                     Application.Run(window);
             }
             catch(Exception error){MessageBox.Show(UiLanguage.Text(error.Message),Program.ProductName,MessageBoxButtons.OK,MessageBoxIcon.Warning);Environment.ExitCode=2;}
@@ -96,10 +112,12 @@ namespace AgentPal
     internal sealed class QuickTaskRequestForm:AppWindow
     {
         private Icon companionIcon;
+        private QuickTaskCompletionView completion;
         private bool submitting;
         private readonly string taskbarCompanion,taskbarIcon,taskbarRelaunch;
         protected override void Dispose(bool disposing)
         {
+            if(disposing&&completion!=null){completion.Dispose();completion=null;}
             base.Dispose(disposing);
             if(disposing&&companionIcon!=null){companionIcon.Dispose();companionIcon=null;}
         }
@@ -110,14 +128,15 @@ namespace AgentPal
         }
         protected override void OnHandleDestroyed(EventArgs e){QuickTaskTaskbar.Clear(Handle);base.OnHandleDestroyed(e);}
         internal readonly ChineseInputTextBox TaskInput=new ChineseInputTextBox();
+        internal readonly ChineseInputTextBox PresetInput=new ChineseInputTextBox();
         internal readonly Button Confirm=new Button();
         internal QuickTaskRequestForm(QuickTaskCommand command,QuickTaskBinding pet,string directory,Action<string> submit)
         {
             taskbarCompanion=pet.Id;taskbarIcon=pet.IconPath;
             taskbarRelaunch=QuickTaskLaunch.Relaunch(command,pet,directory);
             Name="QuickTaskRequest";Text=UiLanguage.Format("给{0}指派任务",UiLanguage.Text(pet.Name));
-            ClientSize=new Size(560,430);MinimumSize=new Size(460,370);Font=UiText.Font(9.5f);BackColor=Color.FromArgb(252,251,248);
-            StartPosition=FormStartPosition.Manual;ShowInTaskbar=true;ShowIcon=true;
+            ClientSize=new Size(560,560);MinimumSize=new Size(460,520);Font=UiText.Font(9.5f);BackColor=Color.FromArgb(252,251,248);
+            StartPosition=FormStartPosition.Manual;ShowInTaskbar=true;ShowIcon=true;TopMost=true;
             Rectangle screen=Screen.FromPoint(Cursor.Position).WorkingArea;
             Location=new Point(screen.Left+(screen.Width-Width)/2,screen.Top+(screen.Height-Height)/2);
             var avatar=new PictureBox {Location=new Point(18,14),Size=new Size(48,48),SizeMode=PictureBoxSizeMode.Zoom};
@@ -138,20 +157,22 @@ namespace AgentPal
             Confirm.Click+=delegate
             {
                 if(submitting||String.IsNullOrWhiteSpace(TaskInput.Text)||TaskInput.Text.Length>TaskInput.MaxLength)return;
+                string request=String.IsNullOrWhiteSpace(PresetInput.Text)?TaskInput.Text:PresetInput.Text.Trim()+"\r\n"+TaskInput.Text.TrimStart('\r','\n');
+                if(request.Length>TaskInput.MaxLength){MessageBox.Show(this,UiLanguage.Text("预设词与任务的总长度超出限制，请缩短后重试。"),Program.ProductName);return;}
                 if(!pet.IsTeam)
                 {
-                    try{submit(TaskInput.Text);DialogResult=DialogResult.OK;Close();}
+                    try{submit(request);DialogResult=DialogResult.OK;Close();}
                     catch(Exception error){MessageBox.Show(this,UiLanguage.Text(error.Message),Program.ProductName,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
                     return;
                 }
-                string request=TaskInput.Text;submitting=true;TaskInput.ReadOnly=true;Confirm.Enabled=cancel.Enabled=false;UseWaitCursor=true;
+                submitting=true;TaskInput.ReadOnly=PresetInput.ReadOnly=true;Confirm.Enabled=cancel.Enabled=false;UseWaitCursor=true;
                 Confirm.Text=UiLanguage.Text("正在提交…");
                 var worker=new System.Threading.Thread(delegate()
                 {
                     Exception failure=null;try{submit(request);}catch(Exception error){failure=error;}
                     BeginInvoke((Action)delegate
                     {
-                        submitting=false;UseWaitCursor=false;TaskInput.ReadOnly=false;cancel.Enabled=true;Confirm.Enabled=true;Confirm.Text=UiLanguage.Text("确定");
+                        submitting=false;UseWaitCursor=false;TaskInput.ReadOnly=PresetInput.ReadOnly=false;cancel.Enabled=true;Confirm.Enabled=true;Confirm.Text=UiLanguage.Text("确定");
                         if(failure==null){DialogResult=DialogResult.OK;Close();}
                         else{MessageBox.Show(this,UiLanguage.Text(failure.Message),Program.ProductName,MessageBoxButtons.OK,MessageBoxIcon.Warning);TaskInput.Focus();}
                     });
@@ -162,7 +183,13 @@ namespace AgentPal
             TaskInput.KeyDown+=delegate(object sender,KeyEventArgs key){if(key.Control&&key.KeyCode==Keys.Enter&&!TaskInput.IsComposing){key.SuppressKeyPress=true;Confirm.PerformClick();}};
             var shortcut=new Label {Text=UiLanguage.Text("Ctrl+Enter 确定 · Enter 换行"),Font=UiText.Font(8f),ForeColor=Color.FromArgb(117,123,115),Location=new Point(18,386),Size=new Size(290,22),Anchor=AnchorStyles.Left|AnchorStyles.Bottom};
             var tips=new ToolTip();tips.SetToolTip(path,directory);tips.SetToolTip(heading,heading.Text);
+            var presetCaption=new Label {Text=UiLanguage.Text("任务预设词（可编辑，随任务一起发送）"),Location=new Point(18,158),Size=new Size(524,23)};
+            PresetInput.Name="QuickTaskPreset";PresetInput.Text=QuickTaskLaunch.DefaultPreset;PresetInput.Multiline=true;PresetInput.AcceptsReturn=true;PresetInput.ScrollBars=ScrollBars.Vertical;PresetInput.MaxLength=2000;
+            PresetInput.Location=new Point(18,184);PresetInput.Size=new Size(524,94);PresetInput.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
+            taskCaption.Top+=130;inputCard.Top+=130;Confirm.Top+=130;cancel.Top+=130;shortcut.Top+=130;
             Controls.AddRange(new Control[]{avatar,heading,hint,pathCaption,path,taskCaption,inputCard,shortcut,Confirm,cancel});CancelButton=cancel;
+            Controls.AddRange(new Control[]{presetCaption,PresetInput});
+            completion=new QuickTaskCompletionView(TaskInput,inputCard,directory,pet.IsTeam?null:pet.Id);
             Shown+=delegate{TaskInput.Focus();TaskInput.Select(TaskInput.TextLength,0);};
             FormClosed+=delegate{tips.Dispose();if(avatar.Image!=null)avatar.Image.Dispose();};
             UiLanguageBindings.Apply(this);

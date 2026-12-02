@@ -12,7 +12,7 @@ Task editors run as independent windows. Their Shell taskbar group has its own i
 
 ## Set up the menu
 
-1. Open **Default settings → General → Manage folder quick tasks…**.
+1. Open **Folder quick tasks** from the companion menu, directly below **Events and Agent collaboration**.
 2. Add a command, give it a name and optionally prefill a task. Leaving the task empty creates a reusable assignment entry.
 3. Select one or more companions. Each selected companion gets its own direct menu item; there is no second executor menu.
 4. Choose Desktop menu, Folder and background menus, or both. Click **Save and update menus**.

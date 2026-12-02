@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 using System;
 using System.Drawing;
 using System.IO;
@@ -25,6 +25,7 @@ internal static class ProfileSettingsTests
             UiLanguageBindings.Initialize();
             TestLanguage();
             TestProfiles();
+            TestApplySettings(args[0]);
             TestTasks(args[0]);
             TestReminderWeekday();
             TestRepeatingDays();
@@ -36,6 +37,48 @@ internal static class ProfileSettingsTests
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+
+    private static void TestApplySettings(string assets)
+    {
+        string state=Program.StateDirectory,oldAssets=Environment.GetEnvironmentVariable("AGENT_PAL_TEST_ASSETS");
+        string root=Path.Combine(state,"apply-settings");Directory.CreateDirectory(root);
+        Environment.SetEnvironmentVariable("AGENT_PAL_STATE_DIR",root);Environment.SetEnvironmentVariable("AGENT_PAL_TEST_ASSETS",assets);
+        try
+        {
+            using(var pet=new PetForm())
+            {
+                pet.Show();((Timer)Field(pet,"timer")).Stop();((Timer)Field(pet,"visibilityTimer")).Stop();
+                var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+                var open=typeof(PetForm).GetMethod("ShowDefaultSettings",flags);open.Invoke(pet,null);
+                var window=(Form)Field(pet,"defaultSettingsWindow");
+                var scope=(ComboBox)window.Controls.Find("CompanionScope",true)[0];scope.SelectedIndex=1;
+                ((TextBox)window.Controls.Find("DefaultWorkingDirectory",true)[0]).Text=root;
+                var exe=(TextBox)window.Controls.Find("ClaudeExecutable",true)[0];
+                var config=(TextBox)window.Controls.Find("ClaudeSettings",true)[0];
+                string first=Path.Combine(root,"first.json"),second=Path.Combine(root,"second.json");File.WriteAllText(first,"{}");File.WriteAllText(second,"{}");
+                var preset=(TextBox)window.Controls.Find("DefaultQuickTaskPreset",true)[0];preset.Text="Saved preset\r\nSecond line";
+                var pin=(CheckBox)window.Controls.Find("TitlePinButton",true)[0];var min=(Button)window.Controls.Find("CaptionMinimize",true)[0];Check(pin.Right<=min.Left,"pin sits immediately left of minimize in settings caption");
+                exe.Text="";config.Text=first;
+                ((Button)window.Controls.Find("ApplySettings",true)[0]).PerformClick();Application.DoEvents();
+                Check(window.Visible&&!window.IsDisposed&&IntegrationPreferences.Load().SettingsPathFor("orbit")==first,"Apply saves settings and leaves the same window open");
+                Check(QuickTaskLaunch.DefaultPreset=="Saved preset\r\nSecond line","Apply persists the editable quick-task preset");preset.Text="Unsaved preset";
+                config.Text=second;scope.SelectedIndex=2;
+                Check(((IntegrationPreferences)Field(pet,"integrationPreferences")).SettingsPathFor("orbit")==first,"editing after Apply cannot mutate live companion configuration");
+                ((Button)window.Controls.Find("CancelSettings",true)[0]).PerformClick();
+                Check(IntegrationPreferences.Load().SettingsPathFor("orbit")==first,"Cancel preserves applied changes and discards later profile edits");
+                Check(QuickTaskLaunch.DefaultPreset=="Saved preset\r\nSecond line","Cancel discards unapplied preset edits");
+                open.Invoke(pet,null);window=(Form)Field(pet,"defaultSettingsWindow");
+                ((TextBox)window.Controls.Find("DefaultWorkingDirectory",true)[0]).Text=root;
+                scope=(ComboBox)window.Controls.Find("CompanionScope",true)[0];scope.SelectedIndex=1;
+                ((TextBox)window.Controls.Find("ClaudeSettings",true)[0]).Text=second;
+                using(var image=new Bitmap(window.Width,window.Height)){window.DrawToBitmap(image,new Rectangle(Point.Empty,image.Size));image.Save(Path.Combine(root,"default-settings.png"));}
+                ((Button)window.Controls.Find("ConfirmSettings",true)[0]).PerformClick();
+                Check(window.IsDisposed&&IntegrationPreferences.Load().SettingsPathFor("orbit")==second,"OK saves the latest draft and closes the settings window");
+                pet.Close();
+            }
+        }
+        finally{Environment.SetEnvironmentVariable("AGENT_PAL_STATE_DIR",state);Environment.SetEnvironmentVariable("AGENT_PAL_TEST_ASSETS",oldAssets);}
     }
 
     private static void TestRepeatingDays()
@@ -210,6 +253,7 @@ internal static class ProfileSettingsTests
                 var runner = (ClaudeCliRunner)Field(pet, "claudeRunner");
                 var show = typeof(PetForm).GetMethod("ShowReplyBubble", instance);
                 typeof(PetForm).GetMethod("BeginReplyBubble", instance).Invoke(pet, new object[] { "准备测试" });
+                ((ActivityRecord)typeof(PetForm).GetMethod("BeginCharacterConversation",instance).Invoke(pet,new object[] {PetCharacter.Find("orbit"),previousState})).StartConversation("准备测试");
                 bubble.SetStatus("正在准备");
                 bubble.AppendReply(" \r\n");
                 runner.ParseLine("CLI startup diagnostic");
@@ -388,9 +432,30 @@ internal static class ProfileSettingsTests
             using (var window = new ClaudeTaskForm(service))
             {
                 var list = (ListBox)Field(window, "list");
+                Check(window.ClientSize.Width==540,"scheduled-task window uses the compact width");
                 Check(list.Items.Count == 4, "one task window includes all companions");
                 foreach (PetCharacter role in PetCharacter.All)
-                    Check(window.GetType().GetMethod("Avatar", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, new object[] { role.Id }) is Image, role.Id + " task avatar loads the original character art");
+                {
+                    var avatar=window.GetType().GetMethod("Avatar", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, new object[] { role.Id }) as Image;
+                    Check(avatar!=null&&avatar.Size==new Size(64,64),role.Id+" task owner uses a square portrait instead of a full-body frame");
+                }
+                window.Show();Application.DoEvents();
+                var compactRecurrence=(ComboBox)Field(window,"recurrence");
+                foreach(string locale in new[]{"en","zh-CN"})
+                {
+                    UiLanguage.Set(locale);UiLanguageBindings.Apply(window);
+                    for(int mode=0;mode<7;mode++)
+                    {
+                        compactRecurrence.SelectedIndex=mode;Application.DoEvents();
+                        foreach(string field in new[]{"recurrence","weekday","weekdayPicker","time","intervalValue","intervalUnit","owner","save","cancelEdit","runMode","overlapMode"})
+                        {
+                            var control=(Control)Field(window,field);
+                            if(control.Visible)Check(control.Left>=0&&control.Right<=control.Parent.ClientSize.Width,"compact task editor fits "+field+" for mode "+mode+" / "+locale);
+                        }
+                    }
+                    using(var preview=new Bitmap(window.Width,window.Height)){window.DrawToBitmap(preview,new Rectangle(Point.Empty,preview.Size));preview.Save(Path.Combine(Program.StateDirectory,"compact-schedules-"+locale+".png"));}
+                }
+                compactRecurrence.SelectedIndex=0;UiLanguage.Set("en");
                 UiLanguageBindings.Apply(window);
                 Check(window.Text == "Scheduled tasks", "task window title is localized");
                 UiLanguage.Set("zh-CN"); UiLanguageBindings.Apply(window);

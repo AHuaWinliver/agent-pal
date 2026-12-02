@@ -34,16 +34,17 @@ namespace AgentPal.Installer
             var preview = new InstallerPreview { Dock = DockStyle.Fill,Margin=new Padding(20,0,0,0) };
             var content=new TableLayoutPanel {Dock=DockStyle.Fill,Padding=new Padding(24),ColumnCount=2,RowCount=2};
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,56));content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,44));
-            content.RowStyles.Add(new RowStyle(SizeType.Absolute,112));content.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            content.RowStyles.Add(new RowStyle(SizeType.Absolute,124));content.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var header=new Panel {Dock=DockStyle.Fill,Margin=Padding.Empty};
-            var brand=new Panel {Name="InstallerBrand",Bounds=new Rectangle(0,0,370,66)};
+            var brand=new Panel {Name="InstallerBrand",Bounds=new Rectangle(0,0,370,80)};
             brand.Controls.Add(new PictureBox {Name="AgentPalMark",Image=BrandAssets.Mark,SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(0,0,58,58),AccessibleName="AgentPal product icon"});
             if(BrandAssets.Wordmark!=null)brand.Controls.Add(new PictureBox {Name="AgentPalWordmark",Image=BrandAssets.Wordmark,SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(74,0,250,58),AccessibleName="AgentPal"});
             else brand.Controls.Add(new Label {Text="AgentPal",AutoSize=true,Font=new Font("Segoe UI",25,FontStyle.Bold),Location=new Point(74,0)});
+            var version=new Label {Name="InstallerVersion",Text="v"+Program.Version,AutoSize=false,Bounds=new Rectangle(74,60,250,20),ForeColor=Color.FromArgb(99,110,102),AccessibleName="AgentPal version"};brand.Controls.Add(version);
             language.Items.AddRange(new object[]{"English","简体中文"});language.SelectedIndex=UiLanguage.IsEnglish?0:1;
             header.Controls.Add(brand);header.Controls.Add(language);
             header.Resize+=delegate{language.Location=new Point(Math.Max(0,header.Width-language.Width),4);};
-            var description=new Label {AutoSize=false,Bounds=new Rectangle(0,76,760,28),ForeColor=Color.FromArgb(74,87,78)};header.Controls.Add(description);
+            var description=new Label {AutoSize=false,Bounds=new Rectangle(0,88,760,28),ForeColor=Color.FromArgb(74,87,78)};header.Controls.Add(description);
             var left=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};left.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             left.RowStyles.Add(new RowStyle(SizeType.Percent,100));left.RowStyles.Add(new RowStyle(SizeType.Absolute,122));
             var setup=new TableLayoutPanel {Name="InstallationOptions",Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(16),BackColor=Color.White,Margin=new Padding(0,0,0,18)};
@@ -68,7 +69,7 @@ namespace AgentPal.Installer
             left.Controls.Add(setup,0,0);left.Controls.Add(footer,0,1);content.Controls.Add(header,0,0);content.SetColumnSpan(header,2);content.Controls.Add(left,0,1);content.Controls.Add(preview,1,1);Controls.Add(content);
             Action captions = delegate
             {
-                Text = UiLanguage.IsEnglish ? "AgentPal Setup" : "AgentPal 安装程序";
+                Text = (UiLanguage.IsEnglish ? "AgentPal Setup" : "AgentPal 安装程序")+" · v"+Program.Version;
                 description.Text = UiLanguage.Text("An animated desktop companion for your local Claude Code workflow.");
                 brandStory.Text=UiLanguage.Text("Agent + Pal: capability with companionship.\nAP and >_ form a little pal with a terminal at heart.");
                 location.Text = UiLanguage.Text("Installation folder");

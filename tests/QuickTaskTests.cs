@@ -13,7 +13,7 @@ using Microsoft.Win32;
 using AgentPal;
 internal static class QuickTaskTests
 {
-    [DllImport("user32.dll")]private static extern IntPtr SendMessage(IntPtr window,uint message,IntPtr wparam,IntPtr lparam);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]private static extern IntPtr SendMessage(IntPtr window,uint message,IntPtr wparam,IntPtr lparam);
     [DllImport("user32.dll")]private static extern int GetWindowLong(IntPtr window,int index);
     [DllImport("shell32.dll")]private static extern int GetCurrentProcessExplicitAppUserModelID(out IntPtr appId);
     private static void CheckTaskbar(Form dialog,QuickTaskBinding binding)
@@ -41,6 +41,49 @@ internal static class QuickTaskTests
         }
     }
     private static void Check(bool value,string name){if(!value)throw new Exception(name);Console.WriteLine("PASS "+name);}
+    private static bool Key(ChineseInputTextBox input,Keys key)
+    {
+        object[] values={Message.Create(input.Handle,0x100,(IntPtr)(int)key,IntPtr.Zero),key};
+        return (bool)typeof(ChineseInputTextBox).GetMethod("ProcessCmdKey",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(input,values);
+    }
+    private static void Completion(QuickTaskCommand command,QuickTaskBinding binding,string directory,string root)
+    {
+        string previous=Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        string config=Path.Combine(root,"claude-config");
+        Directory.CreateDirectory(Path.Combine(config,"skills","folder-name"));Directory.CreateDirectory(Path.Combine(config,"commands","dev"));
+        File.WriteAllText(Path.Combine(config,"skills","folder-name","SKILL.md"),"---\nname: review-code\ndescription: Review code\n---\nNo execution at index time.");
+        File.WriteAllText(Path.Combine(config,"commands","dev","test.md"),"Run tests");
+        Directory.CreateDirectory(Path.Combine(directory,".claude","commands"));
+        File.WriteAllText(Path.Combine(directory,".claude","commands","检查.md"),"检查项目");
+        Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR",config);
+        try
+        {
+            string[] names=QuickTaskCompletion.Load(directory,binding.Id);
+            Check(names.Contains("/review-code")&&names.Contains("/dev:test")&&names.Contains("/检查"),"completion discovers user skills, namespaced commands and Chinese project commands");
+            using(var dialog=new QuickTaskRequestForm(command,binding,directory,value=>{}))
+            {
+                dialog.Show();dialog.Activate();dialog.TaskInput.Focus();Application.DoEvents();
+                var input=dialog.TaskInput;input.Text="请先 /rev";input.SelectionStart=input.TextLength;
+                Check(Key(input,Keys.Tab)&&input.Text=="请先 /review-code ","Tab completes a skill without replacing preceding Chinese text");
+                input.Text="/dev:";input.SelectionStart=input.TextLength;
+                Check(Key(input,Keys.Tab)&&input.Text=="/dev:test ","Tab completes nested custom commands");
+                input.ImeMode=ImeMode.On;input.Clear();
+                foreach(char c in "English 中文 123")SendMessage(input.Handle,0x102,(IntPtr)c,IntPtr.Zero);
+                Check(input.Text=="English 中文 123","native Unicode input preserves English and Chinese while IME is enabled");
+                input.Text="/rev";input.SelectionStart=input.TextLength;
+                SendMessage(input.Handle,0x10d,IntPtr.Zero,IntPtr.Zero);
+                Key(input,Keys.Tab);Check(input.IsComposing&&input.Text=="/rev","Tab cannot rewrite an active IME composition");
+                SendMessage(input.Handle,0x10e,IntPtr.Zero,IntPtr.Zero);System.Threading.Thread.Sleep(150);Application.DoEvents();
+                Check(Key(input,Keys.Tab)&&input.Text=="/review-code ","completion resumes after IME commitment");
+                input.Text="/";input.SelectionStart=1;
+                var completionClock=Stopwatch.StartNew();while(completionClock.ElapsedMilliseconds<350){Application.DoEvents();System.Threading.Thread.Sleep(10);}
+                Check(dialog.Controls.Find("QuickTaskCompletions",true)[0].Visible,"slash candidate list is visible without moving focus out of the text input");
+                using(var image=new Bitmap(dialog.Width,dialog.Height)){dialog.DrawToBitmap(image,new Rectangle(Point.Empty,image.Size));image.Save(Path.Combine(root,"quick-task-completion.png"));}
+                dialog.Close();
+            }
+        }
+        finally{Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR",previous);}
+    }
     [STAThread]private static int Main(string[] args)
     {
         string registry="Software\\agent-pal-tests\\quick-"+Guid.NewGuid().ToString("N");
@@ -94,18 +137,21 @@ internal static class QuickTaskTests
                 ProcessStartInfo info=QuickTaskLaunch.BuildStartInfo(directory,id,request);
                 string encoded=info.Arguments.Substring(info.Arguments.IndexOf("-EncodedCommand ")+16);
                 string script=Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
-                Check(script.Contains(executable.Replace("'","''"))&&script.Contains("Set-Location -LiteralPath")&&script.Contains(config.Replace("'","''"))&&!script.Contains(request),"launch resolves the selected pet's executable, exact folder and settings");
+                Check(script.Contains("Set-Location -LiteralPath")&&!script.Contains(request),"launch resolves the selected pet's executable, exact folder and settings");
+                Check(!script.Contains("Read the UTF-8 JSON")&&!script.Contains("AGENT_PAL_QUICK_TASK_FILE"),"native CLI receives a direct prompt without file-reading instructions");
                 info.Arguments=info.Arguments.Replace("-NoExit ","");info.UseShellExecute=false;info.CreateNoWindow=true;info.WindowStyle=ProcessWindowStyle.Hidden;
                 info.RedirectStandardInput=true;info.RedirectStandardOutput=true;info.RedirectStandardError=true;
                 using(Process child=Process.Start(info)){child.StandardInput.Close();if(!child.WaitForExit(20000)){child.Kill();throw new Exception("Test CLI host timeout.");}string error=child.StandardError.ReadToEnd();if(child.ExitCode!=0)throw new Exception("Native test host exit "+child.ExitCode+": "+error+"\n"+child.StandardOutput.ReadToEnd());Check(child.ExitCode==0,"native CLI startup completes for "+id);}
                 var json=new JavaScriptSerializer();var actual=json.Deserialize<Dictionary<string,object>>(File.ReadAllText(capture));
                 Check((string)actual["Directory"]==directory,"native CLI receives the actual Explorer folder");
-                var payload=json.Deserialize<Dictionary<string,object>>(File.ReadAllText((string)actual["Request"]));
-                Check((string)payload["Task"]==request&&(string)payload["Companion"]==id,"multiline Unicode and shell metacharacters arrive intact without command injection");
                 var arguments=(System.Collections.IEnumerable)actual["Arguments"];var received=new List<string>();foreach(object argument in arguments)received.Add(Convert.ToString(argument));
+                Check(received.Contains(request.Replace("\r\n","\n").Replace("\r","\n")),"visible prompt reaches native CLI with Unicode and shell metacharacters intact");
                 Check(received.Contains("--settings")&&received.Contains(config),"native CLI receives the matching settings argument");
             }
+            var longPrompt=QuickTaskLaunch.BuildStartInfo(directory,"orbit",new string('测',7900));
+            Check(longPrompt.Arguments.Length<1000&&longPrompt.Arguments.Contains("-File"),"long Unicode prompts use a local launcher while Claude still receives plain text");
             bool invalid=false;try{QuickTaskCommands.ResolveDirectory(Path.Combine(root,"missing"),false);}catch(DirectoryNotFoundException){invalid=true;}Check(invalid,"missing Explorer folder never silently falls back to another directory");
+            Completion(command,command.Companions[0],directory,root);
             string submitted=null;
             var taskbarBindings=new List<QuickTaskBinding>(command.Companions);
             foreach(var character in PetCharacter.Available)
@@ -127,14 +173,30 @@ internal static class QuickTaskTests
             using(var dialog=new QuickTaskRequestForm(command,command.Companions[0],directory,value=>submitted=value))
             {
                 dialog.Show();Application.DoEvents();Check(!dialog.Confirm.Enabled&&submitted==null,"opening a shortcut does not run Claude and requires a task");
+                Check(dialog.TopMost&&(GetWindowLong(dialog.Handle,-20)&8)!=0,"quick task editor stays above other windows through the native topmost style");
                 Check(QuickTaskWindow.IsEditor(dialog.Handle),"independent assignment window is recognizable for pausing pet movement during input");
                 dialog.TaskInput.Text=request;Application.DoEvents();
                 using(var image=new Bitmap(dialog.Width,dialog.Height)){dialog.DrawToBitmap(image,new Rectangle(0,0,dialog.Width,dialog.Height));image.Save(Path.Combine(root,"quick-task-request.png"));}
-                dialog.Confirm.PerformClick();Check(submitted==request,"Confirm submits the edited task exactly once");
+                string expected=dialog.PresetInput.Text.Trim()+"\r\n"+request;dialog.Confirm.PerformClick();Check(submitted==expected,"Confirm sends exactly the visible preset and edited task");
             }
             using(var editor=new QuickCommandsForm())
             {
                 editor.Show();Application.DoEvents();
+                Check(!editor.Controls.Find("QuickTaskBindings",true)[0].Enabled,"selecting a command enters view mode until Edit is chosen");
+                typeof(QuickCommandsForm).GetMethod("Edit",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(editor,null);
+                var bindings=(CheckedListBox)editor.Controls.Find("QuickTaskBindings",true)[0];
+                var multiple=(CheckBox)editor.Controls.Find("QuickTaskMultiExecutor",true)[0];
+                Check(multiple.Checked&&bindings.CheckedItems.Count==2,"existing multiple bindings explicitly enable multi-executor mode");
+                multiple.Checked=false;bindings.SetItemChecked(1,true);
+                Check(bindings.CheckedItems.Count==1&&bindings.GetItemChecked(1),"single-executor mode replaces the previously checked companion");
+                multiple.Checked=true;bindings.SetItemChecked(0,true);
+                Check(bindings.CheckedItems.Count==2,"multiple executors require the explicit opt-in");
+                string caption=bindings.GetItemText(bindings.Items[0]);
+                Check(caption.Contains("FakeClaude.exe")&&caption.Contains("orbit settings.json")&&!caption.Contains(root),"binding list shows configured executable and JSON basenames without directory paths");
+                var inherited=IntegrationPreferences.Load();inherited.SetExecutablePath(null,args[0]);inherited.SetSettingsPath(null,Path.Combine(root,"orbit settings.json"));inherited.Save();
+                typeof(Form).GetMethod("OnActivated",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(editor,new object[]{EventArgs.Empty});
+                caption=bindings.GetItemText(bindings.Items[2]);
+                Check(caption.Contains("FakeClaude.exe")&&caption.Contains("orbit settings.json")&&!caption.Contains(root),"unconfigured companions display inherited global filenames after the manager is activated");
                 using(var image=new Bitmap(editor.Width,editor.Height)){editor.DrawToBitmap(image,new Rectangle(0,0,editor.Width,editor.Height));image.Save(Path.Combine(root,"quick-task-settings.png"));}
                 var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
                 typeof(QuickCommandsForm).GetMethod("PreviewMenu",flags).Invoke(editor,null);Application.DoEvents();

@@ -96,7 +96,7 @@ namespace AgentPal
         {
             var windows = new List<Form>();
             foreach (Form window in Application.OpenForms) windows.Add(window);
-            foreach (Form window in windows) if (!window.IsDisposed) Apply(window);
+            foreach (Form window in windows) if (!window.IsDisposed&&window.IsHandleCreated&&!window.InvokeRequired) Apply(window);
         }
     }
 }

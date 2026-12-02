@@ -38,6 +38,18 @@ jobs:
       - name: Native terminal interaction, Unicode and task isolation (mock CLI)
         shell: pwsh
         run: ./tests/integration-task-test.ps1
+      - name: Quick-task Terminal sessions, history, presets and caption controls
+        shell: pwsh
+        run: ./tests/quick-history-test.ps1
+      - name: AI task index and stable history refresh (isolated mock CLI)
+        shell: pwsh
+        run: ./tests/quick-task-index-test.ps1
+      - name: Owned conversation cancellation and session continuation
+        shell: pwsh
+        run: ./tests/conversation-stop-test.ps1
+      - name: Startup version, feature slides and responsive progress
+        shell: pwsh
+        run: ./tests/startup-display-test.ps1
       - name: Planner and multi-agent scheduler (fake agents only)
         shell: pwsh
         run: ./tests/workshop-test.ps1

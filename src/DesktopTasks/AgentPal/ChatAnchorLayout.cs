@@ -7,6 +7,15 @@ namespace AgentPal
     internal struct ChatAnchorLayout
     {
         internal Rectangle Pet,Dialog;
+        internal static ChatAnchorLayout NearFixed(Rectangle pet,Size preferred,Rectangle area)
+        {
+            int width=Math.Max(1,Math.Min(preferred.Width,area.Width-16)),height=Math.Max(1,Math.Min(preferred.Height,area.Height-16));
+            int x=Math.Max(area.Left+8,Math.Min(pet.Left+(pet.Width-width)/2,area.Right-width-8));
+            int y=pet.Bottom+8;
+            if(y+height>area.Bottom-8)y=pet.Top-height-8;
+            y=Math.Max(area.Top+8,Math.Min(y,area.Bottom-height-8));
+            return new ChatAnchorLayout {Pet=pet,Dialog=new Rectangle(x,y,width,height)};
+        }
         internal static ChatAnchorLayout Below(Rectangle pet,Size preferred,Rectangle area)
         {
             const int margin=8,gap=8,minHeight=350;

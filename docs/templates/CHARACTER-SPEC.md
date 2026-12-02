@@ -1,4 +1,4 @@
-﻿# Companion specification
+# Companion specification
 
 [简体中文](CHARACTER-SPEC.zh-CN.md)
 
@@ -104,3 +104,6 @@ Include rebuildable inputs. Exclude private settings, chat, secrets and unlicens
 
 - Clothing-only body-layer proof; source neck, visible opening, buried anchor, skin sample, overlap depth and local feather width:
 - Per-character calibration (see `art/anatomy-calibration.json`); separate humanoid proportions from quadruped shell sockets:
+
+### Staff choreography
+Keep the approved hand silhouette and shoulder attachments. The gripping palm must coincide with the staff grip in every rendered frame; solve the arm before drawing the shaft and reject unreachable targets. A support hand may touch only while the shaft crosses its reachable grip, then visibly withdraw. Staff rotation must agree with wrist/forearm motion; a closed fist is not an unlimited swivel joint. Keep feet planted, subtle upper-body follow-through, stable limb ownership, clearance from face and floor, and a continuous last-to-first phase. Inspect normal speed, slow motion, frame contacts and attachment audits before replacing production frames.

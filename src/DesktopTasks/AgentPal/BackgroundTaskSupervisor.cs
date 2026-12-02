@@ -109,16 +109,8 @@ namespace AgentPal
                             if (found != null)
                             {
                                 snapshot = ParseSession(found);
-                                if (ValidJobId(snapshot.JobId))
-                                {
-                                    try { snapshot.Output =
-#if AGENT_PAL_LINUX
-                                        AgentPal.Linux.LinuxTerminal.CleanOutput(Query(watchCommand, "logs '" + snapshot.JobId + "'", watch.Directory, settings)); }
-#else
-                                        ActivityTrayForm.NormalizeOutput(Query(watchCommand, "logs '" + snapshot.JobId + "'", watch.Directory, settings)); }
-#endif
-                                    catch { snapshot.Output = ""; } // state remains authoritative; logs are optional
-                                }
+                                // Claude owns the transcript. Poll status only;
+                                // users read and continue it through agents/attach.
                             }
                             else if (needsQuery)
                             {
