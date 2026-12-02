@@ -47,6 +47,9 @@ jobs:
       - name: AI task index and stable history refresh (isolated mock CLI)
         shell: pwsh
         run: ./tests/quick-task-index-test.ps1
+      - name: Quick native BG CLI-list registration and restoration (mock CLI)
+        shell: pwsh
+        run: ./tests/quick-native-background-test.ps1
       - name: Owned conversation cancellation and session continuation
         shell: pwsh
         run: ./tests/conversation-stop-test.ps1

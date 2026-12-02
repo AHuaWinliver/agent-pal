@@ -27,6 +27,12 @@ General controls language, startup, working directory and external-session monit
 
 ## Folder quick tasks
 
+### Interactive or native BG
+
+Interactive mode remains the default. For a single companion, enable **Native BG** in the task input window to create a background job owned by that companion's CLI. The CLI must support `--bg` and `agents --json --all`; unsupported versions show an error instead of silently switching modes. The visible preset and command retain their line break.
+
+Use the same CLI/profile with `claude agents --all` to find the job, or choose **Open conversation** in its AgentPal record to attach to the recorded native job. The creation terminal closes after successful dispatch; the native job continues. AgentPal records job/session IDs and lifecycle status while Claude owns the full dialogue. Restarting AgentPal restores monitoring. Profile snapshots stay in AgentPal's private state directory; original Claude settings are not modified.
+
 ### Automatic task index
 
 Completed folder tasks receive an AI title and short summary through the **global default** Claude executable and settings, independently of the companion that ran the task. This uses the configured model service. In Run history, search titles, summaries, folder paths, task IDs or native session IDs. **AI index** pauses/resumes automatic processing; **Regenerate summary** retries the selected task. Original transcripts remain available through the same record.

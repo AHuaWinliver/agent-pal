@@ -102,7 +102,7 @@ namespace AgentPal
                 QuickTaskWindow.SetCompanionIdentity(binding.Id);
                 Application.EnableVisualStyles();
                 using(var window=new QuickTaskRequestForm(command,binding,directory,delegate(string task)
-                    {QuickTaskRunStore.Launch(command,binding,directory,task);}))
+                    {QuickTaskRunStore.Launch(command,binding,directory,task);},delegate(string task){QuickTaskRunStore.Launch(command,binding,directory,task,true);}))
                     Application.Run(window);
             }
             catch(Exception error){MessageBox.Show(UiLanguage.Text(error.Message),Program.ProductName,MessageBoxButtons.OK,MessageBoxIcon.Warning);Environment.ExitCode=2;}
@@ -130,7 +130,8 @@ namespace AgentPal
         internal readonly ChineseInputTextBox TaskInput=new ChineseInputTextBox();
         internal readonly ChineseInputTextBox PresetInput=new ChineseInputTextBox();
         internal readonly Button Confirm=new Button();
-        internal QuickTaskRequestForm(QuickTaskCommand command,QuickTaskBinding pet,string directory,Action<string> submit)
+        internal readonly CheckBox NativeBackground=new CheckBox {Name="QuickTaskNativeBackground",AutoSize=true};
+        internal QuickTaskRequestForm(QuickTaskCommand command,QuickTaskBinding pet,string directory,Action<string> submit,Action<string> submitBackground=null)
         {
             taskbarCompanion=pet.Id;taskbarIcon=pet.IconPath;
             taskbarRelaunch=QuickTaskLaunch.Relaunch(command,pet,directory);
@@ -158,21 +159,22 @@ namespace AgentPal
             {
                 if(submitting||String.IsNullOrWhiteSpace(TaskInput.Text)||TaskInput.Text.Length>TaskInput.MaxLength)return;
                 string request=String.IsNullOrWhiteSpace(PresetInput.Text)?TaskInput.Text:PresetInput.Text.Trim()+"\r\n"+TaskInput.Text.TrimStart('\r','\n');
+                bool background=NativeBackground.Checked&&submitBackground!=null;
                 if(request.Length>TaskInput.MaxLength){MessageBox.Show(this,UiLanguage.Text("预设词与任务的总长度超出限制，请缩短后重试。"),Program.ProductName);return;}
-                if(!pet.IsTeam)
+                if(!pet.IsTeam&&!background)
                 {
                     try{submit(request);DialogResult=DialogResult.OK;Close();}
                     catch(Exception error){MessageBox.Show(this,UiLanguage.Text(error.Message),Program.ProductName,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
                     return;
                 }
-                submitting=true;TaskInput.ReadOnly=PresetInput.ReadOnly=true;Confirm.Enabled=cancel.Enabled=false;UseWaitCursor=true;
+                submitting=true;TaskInput.ReadOnly=PresetInput.ReadOnly=true;Confirm.Enabled=cancel.Enabled=NativeBackground.Enabled=false;UseWaitCursor=true;
                 Confirm.Text=UiLanguage.Text("正在提交…");
                 var worker=new System.Threading.Thread(delegate()
                 {
-                    Exception failure=null;try{submit(request);}catch(Exception error){failure=error;}
+                    Exception failure=null;try{if(background)submitBackground(request);else submit(request);}catch(Exception error){failure=error;}
                     BeginInvoke((Action)delegate
                     {
-                        submitting=false;UseWaitCursor=false;TaskInput.ReadOnly=PresetInput.ReadOnly=false;cancel.Enabled=true;Confirm.Enabled=true;Confirm.Text=UiLanguage.Text("确定");
+                        submitting=false;UseWaitCursor=false;TaskInput.ReadOnly=PresetInput.ReadOnly=false;cancel.Enabled=NativeBackground.Enabled=true;Confirm.Enabled=true;Confirm.Text=UiLanguage.Text("确定");
                         if(failure==null){DialogResult=DialogResult.OK;Close();}
                         else{MessageBox.Show(this,UiLanguage.Text(failure.Message),Program.ProductName,MessageBoxButtons.OK,MessageBoxIcon.Warning);TaskInput.Focus();}
                     });
@@ -189,6 +191,7 @@ namespace AgentPal
             taskCaption.Top+=130;inputCard.Top+=130;Confirm.Top+=130;cancel.Top+=130;shortcut.Top+=130;
             Controls.AddRange(new Control[]{avatar,heading,hint,pathCaption,path,taskCaption,inputCard,shortcut,Confirm,cancel});CancelButton=cancel;
             Controls.AddRange(new Control[]{presetCaption,PresetInput});
+            NativeBackground.Text=UiLanguage.IsEnglish?"Native BG (requires CLI support)":"原生 BG（需要 CLI 支持）";NativeBackground.Location=new Point(18,492);NativeBackground.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;NativeBackground.Visible=!pet.IsTeam&&submitBackground!=null;Controls.Add(NativeBackground);
             completion=new QuickTaskCompletionView(TaskInput,inputCard,directory,pet.IsTeam?null:pet.Id);
             Shown+=delegate{TaskInput.Focus();TaskInput.Select(TaskInput.TextLength,0);};
             FormClosed+=delegate{tips.Dispose();if(avatar.Image!=null)avatar.Image.Dispose();};

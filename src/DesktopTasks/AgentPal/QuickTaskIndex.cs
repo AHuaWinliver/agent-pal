@@ -53,7 +53,7 @@ namespace AgentPal
                 if(DateTime.UtcNow<next)return;next=DateTime.UtcNow.AddSeconds(15);
                 foreach(var run in QuickTaskRunStore.List(null))
                 {
-                    bool finished=run.Error.Length>0||(!run.Team&&File.Exists(QuickTaskRunStore.Log(run)+".exit"));
+                    bool finished=run.Error.Length>0||(!run.Team&&(run.Background?run.BackgroundFinished:File.Exists(QuickTaskRunStore.Log(run)+".exit")));
                     if(run.Team){string status=QuickTaskRunStore.Status(run);finished=status=="success"||status=="failed"||status=="stopped";}
                     if(!finished)continue;
                     var old=Read(run);string fingerprint=Fingerprint(run);

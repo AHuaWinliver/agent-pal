@@ -9,6 +9,7 @@ function Get-PublicProjectFiles([string]$ProjectRoot) {
     $names += @('tests/quick-history-test.ps1','tests/QuickHistoryTests.cs')
     $names += @('tests/quick-task-index-test.ps1','tests/QuickTaskIndexTests.cs')
     $names += @('tests/wukong-staff-test.ps1')
+    $names += @('tests/quick-native-background-test.ps1','tests/QuickNativeBackgroundTests.cs')
     $names += @('tests/startup-display-test.ps1','tests/StartupDisplayTests.cs')
     $names += @('tests/startup-registration-test.ps1','tests/StartupRegistrationTests.cs')
     $names += @('tests/profile-settings-test.ps1','tests/ProfileSettingsTests.cs')
