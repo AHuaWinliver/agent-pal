@@ -17,6 +17,9 @@ jobs:
         run: |
           ./tools/TestRepository.ps1
           ./tests/release-source-test.ps1
+      - name: Reproducible Wukong single-hand staff and arm attachments
+        shell: pwsh
+        run: ./tests/wukong-staff-test.ps1
       - name: Build original assets and app
         shell: pwsh
         run: ./build.ps1
@@ -99,6 +102,3 @@ jobs:
         run: |
           ./tests/workshop-presentation-test.ps1
           ./tests/walking-arm-layers-test.ps1
-      - name: Reproducible Wukong single-hand staff and arm attachments
-        shell: pwsh
-        run: ./tests/wukong-staff-test.ps1
