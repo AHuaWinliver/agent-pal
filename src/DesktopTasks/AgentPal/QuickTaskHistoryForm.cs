@@ -46,7 +46,7 @@ namespace AgentPal
         {
             QuickTaskBackground.Poll();
             var previous=runs.SelectedItem as QuickTaskRun;var items=QuickTaskRunStore.List(all.Checked?null:command);
-            string query=search.Text.Trim();if(query.Length>0)items.RemoveAll(run=>{var index=QuickTaskIndex.Read(run);return (index.Title+" "+index.Summary+" "+run.Id+" "+run.Session+" "+run.Directory+" "+run.Companion+" "+run.Prompt).IndexOf(query,StringComparison.OrdinalIgnoreCase)<0;});
+            string query=search.Text.Trim();if(query.Length>0)items.RemoveAll(run=>{var index=QuickTaskIndex.Read(run);return (index.Title+" "+index.Summary+" "+run.Id+" "+run.Session+" "+run.BackgroundJobId+" "+run.Directory+" "+run.Companion+" "+run.Prompt).IndexOf(query,StringComparison.OrdinalIgnoreCase)<0;});
             bool changed=items.Count!=runs.Items.Count;
             if(!changed)for(int i=0;i<items.Count;i++)if(items[i].Id!=((QuickTaskRun)runs.Items[i]).Id){changed=true;break;}
             refreshingList=true;

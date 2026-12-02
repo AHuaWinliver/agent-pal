@@ -35,7 +35,7 @@ Use the same CLI/profile with `claude agents --all` to find the job, or choose *
 
 ### Automatic task index
 
-Completed folder tasks receive an AI title and short summary through the **global default** Claude executable and settings, independently of the companion that ran the task. This uses the configured model service. In Run history, search titles, summaries, folder paths, task IDs or native session IDs. **AI index** pauses/resumes automatic processing; **Regenerate summary** retries the selected task. Original transcripts remain available through the same record.
+Completed folder tasks receive an AI title and short summary through the **global default** Claude executable and settings, independently of the companion that ran the task. This uses the configured model service. In Run history, search titles, summaries, folder paths, task IDs, native job IDs or session IDs. **AI index** pauses/resumes automatic processing; **Regenerate summary** retries the selected task. Original transcripts remain available through the same record.
 
 The local `quick-task-index` folder under AgentPal's state directory contains per-task summaries, `index.json` and `index.md`. IDs come from AgentPal's original records. The model cannot change IDs. Only completed tasks are summarized; unchanged evidence is cached. Failed summaries retain the original record, retry at bounded intervals, and can be retried manually. The summary worker disables tools, limits turns and uses a separate non-persistent session. It does not execute the historical prompt or modify personal Claude settings.
 
