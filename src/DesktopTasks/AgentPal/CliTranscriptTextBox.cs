@@ -24,6 +24,9 @@ namespace AgentPal
         internal void SetTranscript(string value,bool reset=false)
         {
             string text=UiText.Normalize(value??"").Replace("\r\n","\n").Replace('\r','\n');text=Regex.Replace(text,@"(?m)^\[你\] ?","❯ ");text=Regex.Replace(text,@"(?m)^\[工具\] ?","● ");text=Regex.Replace(text,@"(?m)^\[工具结果\] ?","  ↳ ");if(reset){Following=true;Text="";}if(text==Text)return;
+            bool redraw=Visible&&IsHandleCreated;
+            if(redraw)SendMessage(Handle,0xB,IntPtr.Zero,IntPtr.Zero);
+            try {
             int first=(int)SendMessage(Handle,0xCE,IntPtr.Zero,IntPtr.Zero),start=SelectionStart,length=SelectionLength;
             int added=text.StartsWith(Text,StringComparison.Ordinal)?TextLength:0;
             if(added>0)AppendText(text.Substring(added));else Text=text;
@@ -35,6 +38,7 @@ namespace AgentPal
                 SelectionColor=lines[i].StartsWith("● ")||lines[i].StartsWith("  ↳")||lines[i].StartsWith("[工具")||lines[i].StartsWith("[Tool")?Color.FromArgb(135,80,41):lines[i].StartsWith("❯")||lines[i].StartsWith("[你]")?Color.FromArgb(36,110,80):lines[i].Contains("失败")||lines[i].Contains("[Error")?Color.FromArgb(171,54,42):Color.FromArgb(43,48,45);
             }
             if(Following)Follow();else{Select(Math.Min(start,TextLength),Math.Min(length,Math.Max(0,TextLength-start)));int now=(int)SendMessage(Handle,0xCE,IntPtr.Zero,IntPtr.Zero);SendMessage(Handle,0xB6,IntPtr.Zero,new IntPtr(first-now));}
+            }finally{if(redraw){SendMessage(Handle,0xB,new IntPtr(1),IntPtr.Zero);Invalidate();}}
         }
     }
     internal sealed class ConversationRail:Control

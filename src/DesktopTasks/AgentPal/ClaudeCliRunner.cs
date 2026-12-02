@@ -27,6 +27,7 @@ namespace AgentPal
         private string previousTaskStatus;
         private string previousTaskReaction;
         internal bool SeparateTaskProcess;
+        internal bool SummaryOnly;
         private string diagnosticFailure = "";
         internal string FailureKind { get { return taskStream != null && !String.IsNullOrEmpty(taskStream.FailureKind) ? taskStream.FailureKind : !String.IsNullOrEmpty(diagnosticFailure) ? diagnosticFailure : taskStream != null && taskStream.HasResultError ? "cli-error" : ""; } }
         internal event Action<string> OutputReceived;
@@ -57,7 +58,7 @@ namespace AgentPal
             string claude = FindClaudeCommand(characterId);
             if (claude == null) throw new FileNotFoundException("未找到本机 Claude Code CLI。请先确认终端中可以运行 claude。 ");
 
-            ProcessStartInfo info = BuildStartInfo(claude, workingDirectory, resumeSessionId, internalTaskId, characterId);
+            ProcessStartInfo info = BuildStartInfo(claude, workingDirectory, resumeSessionId, internalTaskId, characterId, SummaryOnly);
             if(process!=null)process.Dispose();
 #if AGENT_PAL_LINUX
             sawStreamingText = false;
@@ -150,7 +151,7 @@ namespace AgentPal
             return BuildStartInfo(claude, workingDirectory, resumeSessionId, null);
         }
 
-        internal static ProcessStartInfo BuildStartInfo(string claude, string workingDirectory, string resumeSessionId, string internalTaskId, string characterId = null)
+        internal static ProcessStartInfo BuildStartInfo(string claude, string workingDirectory, string resumeSessionId, string internalTaskId, string characterId = null, bool summaryOnly = false)
         {
             if (String.IsNullOrWhiteSpace(claude)) throw new ArgumentException("Claude CLI 命令不能为空。", "claude");
             string directory = Directory.Exists(workingDirectory)
@@ -163,6 +164,7 @@ namespace AgentPal
                 throw new DirectoryNotFoundException("Claude 工作目录不存在：" + workingDirectory);
             info.FileName = claude;
             foreach (string option in BuildArguments(resumeSessionId).Split(' ')) info.ArgumentList.Add(option);
+            if(summaryOnly)foreach(string option in new[]{"--tools","","--disallowedTools","*","--max-turns","1","--no-session-persistence"})info.ArgumentList.Add(option);
             if (settingsPath.Length > 0)
             {
                 info.ArgumentList.Add("--settings");
@@ -170,6 +172,7 @@ namespace AgentPal
             }
 #else
             string arguments = BuildArguments(resumeSessionId);
+            if(summaryOnly)arguments+=" --tools \"\" --disallowedTools \"*\" --max-turns 1 --no-session-persistence";
             if (claude.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || claude.EndsWith(".bat", StringComparison.OrdinalIgnoreCase))
             {
                 info.FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";

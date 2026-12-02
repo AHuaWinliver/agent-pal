@@ -1169,6 +1169,7 @@ namespace AgentPal
 
         private void TickAnimation(object sender, EventArgs e)
         {
+            QuickTaskIndex.Poll();
             PollClaudeEvent();
             if (PauseForEditing()) return;
             if (reminderOverlay == null && reminderQueue.Count > 0) ShowNextReminder();
@@ -2914,6 +2915,7 @@ namespace AgentPal
         private void DisposeResources()
         {
             closingPet = true;
+            QuickTaskIndex.Stop();
             artifactTravel.Reset();DisposeArtifactCanvas();
             DisposeFlightArtwork();
             DisposeWorkshop();

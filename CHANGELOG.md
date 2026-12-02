@@ -2,7 +2,7 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
-## 1.0.10 — 2026-11-29
+## 1.0.10 — 2026-12-02
 
 - Run folder quick tasks and scheduled native CLI sessions in independent Windows Terminal windows, with exact session resume and per-companion configuration.
 - Customize the default task preset and send it with a single line break before the command.

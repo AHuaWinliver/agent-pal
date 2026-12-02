@@ -41,6 +41,9 @@ jobs:
       - name: Quick-task Terminal sessions, history, presets and caption controls
         shell: pwsh
         run: ./tests/quick-history-test.ps1
+      - name: AI task index and stable history refresh (isolated mock CLI)
+        shell: pwsh
+        run: ./tests/quick-task-index-test.ps1
       - name: Owned conversation cancellation and session continuation
         shell: pwsh
         run: ./tests/conversation-stop-test.ps1
