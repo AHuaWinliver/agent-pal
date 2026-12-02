@@ -20,7 +20,8 @@ internal static class QuickTaskIndexTests
    string proof=File.ReadAllText(Path.Combine(Program.StateDirectory,"summary-worker.json"));Check(proof.Contains("global.json")&&!proof.Contains("role.json"),"index uses global default profile, not the executing companion profile");
    Check(proof.Contains("--tools")&&proof.Contains("--disallowedTools")&&proof.Contains("--no-session-persistence")&&proof.Contains("--max-turns"),"summary worker has no tools and bounded turns");
    Check(File.ReadAllText(global)=="{\"model\":\"default-fixture\"}","global settings remain unchanged");
-   Check(File.ReadAllText(Path.Combine(QuickTaskIndex.Root,"index.json")).Contains(run.Id)&&File.ReadAllText(Path.Combine(QuickTaskIndex.Root,"index.md")).Contains(item.Title),"JSON and readable Markdown indexes persist");
+   watch.Restart();while((!File.Exists(Path.Combine(QuickTaskIndex.Root,"index.json"))||!File.Exists(Path.Combine(QuickTaskIndex.Root,"index.md")))&&watch.ElapsedMilliseconds<5000){Application.DoEvents();Thread.Sleep(20);}
+   Check(File.Exists(Path.Combine(QuickTaskIndex.Root,"index.json"))&&File.Exists(Path.Combine(QuickTaskIndex.Root,"index.md"))&&File.ReadAllText(Path.Combine(QuickTaskIndex.Root,"index.json")).Contains(run.Id)&&File.ReadAllText(Path.Combine(QuickTaskIndex.Root,"index.md")).Contains(item.Title),"JSON and readable Markdown indexes persist");
    bool bad=false;try{QuickTaskIndex.Parse(run,"{\"title\":\"bad\"}");}catch{bad=true;}Check(bad,"malformed model output is rejected");
    var workerTime=File.GetLastWriteTimeUtc(Path.Combine(Program.StateDirectory,"summary-worker.json"));QuickTaskIndex.Poll(true);Thread.Sleep(150);Check(workerTime==File.GetLastWriteTimeUtc(Path.Combine(Program.StateDirectory,"summary-worker.json")),"unchanged history does not invoke another model request");
    using(var window=new QuickTaskHistoryForm(null)){

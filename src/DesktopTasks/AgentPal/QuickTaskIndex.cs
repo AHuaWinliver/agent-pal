@@ -53,7 +53,7 @@ namespace AgentPal
                 if(DateTime.UtcNow<next)return;next=DateTime.UtcNow.AddSeconds(15);
                 foreach(var run in QuickTaskRunStore.List(null))
                 {
-                    bool finished=run.Error.Length>0||(!run.Team&&File.Exists(QuickTaskRunStore.Log(run)+".exit"));
+                    bool finished=run.Error.Length>0||(!run.Team&&(run.Background?run.BackgroundFinished:File.Exists(QuickTaskRunStore.Log(run)+".exit")));
                     if(run.Team){string status=QuickTaskRunStore.Status(run);finished=status=="success"||status=="failed"||status=="stopped";}
                     if(!finished)continue;
                     var old=Read(run);string fingerprint=Fingerprint(run);
@@ -83,7 +83,7 @@ namespace AgentPal
         {
             var rows=new List<object>();var markdown=new StringBuilder("# Task index\n\n");
             foreach(var run in QuickTaskRunStore.List(null))
-            {var item=Read(run);if(item.Title.Length==0)continue;rows.Add(new {taskId=run.Id,sessionId=run.Session,title=item.Title,summary=item.Summary,companion=run.Companion,directory=run.Directory});markdown.AppendLine("## "+item.Title.Replace("\n"," ")).AppendLine(item.Summary).AppendLine("Task ID: `"+run.Id+"`  ").AppendLine("Session: `"+run.Session+"`  ").AppendLine("Folder: "+run.Directory).AppendLine();}
+            {var item=Read(run);if(item.Title.Length==0)continue;rows.Add(new {taskId=run.Id,sessionId=run.Session,cliJobId=run.BackgroundJobId,mode=run.Background?"native-bg":"interactive",title=item.Title,summary=item.Summary,companion=run.Companion,directory=run.Directory});markdown.AppendLine("## "+item.Title.Replace("\n"," ")).AppendLine(item.Summary).AppendLine("Task ID: `"+run.Id+"`  ").AppendLine("CLI job: `"+run.BackgroundJobId+"`  ").AppendLine("Session: `"+run.Session+"`  ").AppendLine("Folder: "+run.Directory).AppendLine();}
             Directory.CreateDirectory(Root);WorkshopFiles.Save(Path.Combine(Root,"index.json"),rows);string file=Path.Combine(Root,"index.md"),temp=file+".tmp";File.WriteAllText(temp,markdown.ToString(),new UTF8Encoding(false));if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);
         }
         internal static void Stop(){lock(gate){if(active!=null)active.RequestStop();}}

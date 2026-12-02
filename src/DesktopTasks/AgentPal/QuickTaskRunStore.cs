@@ -12,6 +12,8 @@ namespace AgentPal
     {
         public string Id="",CommandId="",Command="",CompanionId="",Companion="",Directory="",Prompt="",Executable="",Settings="",Session="",Started="",TeamRun="",Error="";
         public bool Team;
+        public bool Background,BackgroundFinished;
+        public string BackgroundJobName="",BackgroundJobId="",BackgroundStatus="";
         public override string ToString(){return Companion+" · "+Started+"\n"+Directory;}
     }
     internal static class QuickTaskRunStore
@@ -29,20 +31,22 @@ namespace AgentPal
             }
             result.Sort((a,b)=>String.CompareOrdinal(b.Started,a.Started));return result;
         }
-        internal static QuickTaskRun Create(QuickTaskCommand command,QuickTaskBinding binding,string directory,string task)
+        internal static QuickTaskRun Create(QuickTaskCommand command,QuickTaskBinding binding,string directory,string task,bool background=false)
         {
             if(String.IsNullOrWhiteSpace(task)||task.Length>(binding.IsTeam?4000:8000))throw new ArgumentException("Invalid quick-task prompt length");
             var run=new QuickTaskRun {Id=Guid.NewGuid().ToString("N"),CommandId=command.Id,Command=command.Name,CompanionId=binding.Id,Companion=binding.Name,Directory=QuickTaskCommands.ResolveDirectory(directory,false),Prompt=task,Started=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff"),Team=binding.IsTeam};
             run.Session=Guid.NewGuid().ToString("D");
+            if(background){if(binding.IsTeam)throw new ArgumentException("Native BG requires a single companion");run.Background=true;run.Session="";run.BackgroundJobName="agent-pal-quick-"+run.Id;}
             if(!binding.IsTeam){run.Executable=ClaudeCliRunner.RequireClaudeCommand(binding.Id);run.Settings=ClaudeSettingsFile.CurrentPath(binding.Id);}
             Save(run);return run;
         }
-        internal static void Launch(QuickTaskCommand command,QuickTaskBinding binding,string directory,string task)
+        internal static void Launch(QuickTaskCommand command,QuickTaskBinding binding,string directory,string task,bool background=false)
         {
-            var run=Create(command,binding,directory,task);
+            var run=Create(command,binding,directory,task,background);
             try
             {
                 if(binding.IsTeam){run.TeamRun=QuickTeamTasks.Submit(command,binding,directory,task);Save(run);return;}
+                if(background){QuickTaskBackground.RequireSupport(run);Process.Start(QuickTaskBackground.StartInfo(run));return;}
                 Process.Start(StartInfo(run,false));
             }
             catch(Exception ex){run.Error=ex.Message;Save(run);throw;}
@@ -75,6 +79,7 @@ namespace AgentPal
         internal static string Status(QuickTaskRun run)
         {
             if(run.Error.Length>0)return UiLanguage.Text("失败");
+            if(run.Background)return run.BackgroundStatus.Length>0?UiLanguage.Text(run.BackgroundStatus):(UiLanguage.IsEnglish?"Native BG starting":"正在创建原生 BG 任务");
             if(run.Team){var match=Team(run);return match==null?UiLanguage.Text("等待记录"):match.Status;}
             if(File.Exists(Log(run)+".exit"))return Tail(Log(run)+".exit").Trim()=="0"?UiLanguage.Text("已结束"):UiLanguage.Text("失败");
             if(File.Exists(Log(run)+".window")&&!LauncherAlive(run))return UiLanguage.Text("会话窗口已关闭");
@@ -83,6 +88,7 @@ namespace AgentPal
         private static SectRun Team(QuickTaskRun run){return WorkshopFiles.Load<WorkshopData>(QuickTeamTasks.WorkshopPath).History.Find(item=>item.Id==run.TeamRun);}
         internal static string Transcript(QuickTaskRun run)
         {
+            if(run.Background)return "❯ "+run.Prompt+"\r\n\r\n"+Status(run)+"\r\nCLI job: "+run.BackgroundJobId+"\r\nCLI session: "+run.Session+"\r\nclaude agents --all\r\n"+(run.BackgroundJobId.Length>0?"claude attach "+run.BackgroundJobId+"\r\n":"")+UiLanguage.Text("完整对话由 Claude Code 保存；AgentPal 仅记录调度和运行状态。请使用相同的 Claude 程序及配置在 CLI 中查看或接续。")+"\r\n"+Tail(Log(run))+(run.Error.Length>0?"\r\n[Error] "+run.Error:"");
             string text="❯ "+run.Prompt+"\r\n\r\n";
             if(!run.Team&&Tail(Log(run)).Contains("[你]"))text="";
             if(run.Team){var match=Team(run);if(match!=null)foreach(var step in match.Steps)text+="\r\n● "+step.Member+" · "+step.Status+"\r\n"+step.Output;}
@@ -100,6 +106,7 @@ namespace AgentPal
         [DllImport("user32.dll")]static extern bool FlashWindow(IntPtr window,bool invert);
         internal static void Open(QuickTaskRun run)
         {
+            if(run.Background){Process.Start(QuickTaskBackground.Attach(run));return;}
             if(run.Team)throw new InvalidOperationException(UiLanguage.Text("团队对话请在 Agent 执行记录中查看。"));
             string log=Log(run);
             if(File.Exists(log+".window")&&!File.Exists(log+".exit")&&LauncherAlive(run))

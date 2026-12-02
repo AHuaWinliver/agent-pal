@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0
 // Offline export using the same reviewed human gait and limb mesh as built-ins.
 using System;
 using System.Collections.Generic;
@@ -405,19 +405,15 @@ internal static partial class BuildOriginalCharacters
     }
     private static void DrawCustomStaff(Graphics g,Rig rig,string id,double phase)
     {
-        // One controlling hand rolls the staff; the free hand releases and
-        // supports it only while the shaft passes its reachable grip. Two
-        // permanent, opposing grips would force the wrists to cross every turn.
-        double angle=phase*Math.PI*2;var center=new PointF(244+(float)Math.Sin(angle)*2,285+(float)Math.Cos(angle));
+        // Right-hand staff flower; anatomical left hand stays relaxed and inward.
+        double angle=phase*Math.PI*2;var center=new PointF(165+(float)Math.Sin(angle)*52,293+(float)Math.Cos(angle)*19);
         // A tilted twirling plane projects to an ellipse: long horizontal
         // passes, foreshortened vertical passes below the face and above floor.
-        float sx=119*(float)Math.Cos(angle),sy=77*(float)Math.Sin(angle),half=(float)Math.Sqrt(sx*sx+sy*sy),dx=sx/half,dy=sy/half;
+        float sx=108*(float)Math.Cos(angle),sy=88*(float)Math.Sin(angle),half=(float)Math.Sqrt(sx*sx+sy*sy),dx=sx/half,dy=sy/half;
         var saved=g.Save();g.TranslateTransform(center.X,center.Y);g.RotateTransform((float)(Math.Atan2(sy,sx)*180/Math.PI)+90);
         g.DrawImage(customStaff,new RectangleF(-8,-half,16,half*2));g.Restore(saved);
-        float support=(float)CompanionMotion.Smooth((Math.Cos(angle)-.55)/.45);
-        var rest=new PointF(153,308);var contact=new PointF(center.X-70*dx,center.Y-70*dy);
-        DrawCustomTargetArm(g,rig,id,0,new PointF(rest.X+(contact.X-rest.X)*support,rest.Y+(contact.Y-rest.Y)*support));
-        DrawCustomTargetArm(g,rig,id,1,center);
+        DrawCustomTargetArm(g,rig,id,0,center);
+        DrawCustomTargetArm(g,rig,id,1,new PointF(customNormalShoulders[1].X-4,customNormalShoulders[1].Y+86f));
     }
     private static void DrawCustomArms(Graphics g,Rig rig,string id,string state,double phase,int onlyArm=-1)
     {
@@ -459,7 +455,7 @@ internal static partial class BuildOriginalCharacters
         Bitmap image=arm==1&&customState=="waving"&&customWaveArm!=null?customWaveArm:rig.Parts[arm+2];CustomArmArt art;
         if(!CustomArms.TryGetValue(image,out art))CustomArms.Add(image,art=new CustomArmArt(image,rig.ArmAttachments[arm],rig.ArmGrips[arm],100*PreviewArmScale(id)));
         PointF root=rig.Profile?CalibratedWalkingShoulder(id,arm):customNormalShoulders[arm];
-        var pose=waveGoal.HasValue?CompanionMotion.OutwardWavePose(root,grip,waveGoal.Value,waveBlend,art.UpperLength,art.LowerLength,1):CompanionMotion.SolveArm(root,grip,art.UpperLength,art.LowerLength,rig.Profile?-1:1);
+        var pose=waveGoal.HasValue?CompanionMotion.OutwardWavePose(root,grip,waveGoal.Value,waveBlend,art.UpperLength,art.LowerLength,1):CompanionMotion.SolveArm(root,grip,art.UpperLength,art.LowerLength,rig.Profile?-1:(customCharacterId=="sun-wukong"&&customState=="punching"&&arm==1?-1:1));
         if(waveGoal.HasValue){grip=pose[2];RecordWavePose(customCharacterId,pose,waveBlend,art.UpperLength,art.LowerLength);}
 
         CustomArmAudit.Add(new{state=customState,frame=customFrame,arm=arm,profile=rig.Profile,bodyAlreadyDrawn=customTorsoDrawn,shoulder=pose[0],elbow=pose[1],palm=pose[2],requested=grip,upperLength=art.UpperLength,lowerLength=art.LowerLength,sourcePalm=art.Palm,sourceShoulder=art.Shoulder,sourceElbow=art.Elbow});

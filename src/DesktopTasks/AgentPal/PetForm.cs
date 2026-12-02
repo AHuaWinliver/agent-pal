@@ -1170,6 +1170,7 @@ namespace AgentPal
         private void TickAnimation(object sender, EventArgs e)
         {
             QuickTaskIndex.Poll();
+            QuickTaskBackground.Poll();
             PollClaudeEvent();
             if (PauseForEditing()) return;
             if (reminderOverlay == null && reminderQueue.Count > 0) ShowNextReminder();
@@ -1640,7 +1641,7 @@ namespace AgentPal
             StartupRegistration.SetEnabled(enabled, ExecutablePath);
         }
 
-        internal static ProcessStartInfo BuildTerminalStartInfo(string workingDirectory, string characterId = null,string taskPrompt=null,string settingsOverride=null,string sessionId=null,bool resume=false,string executableOverride=null)
+        internal static ProcessStartInfo BuildTerminalStartInfo(string workingDirectory, string characterId = null,string taskPrompt=null,string settingsOverride=null,string sessionId=null,bool resume=false,string executableOverride=null,string extraArguments="")
         {
             string directory = Directory.Exists(workingDirectory)
                 ? workingDirectory
@@ -1656,7 +1657,7 @@ namespace AgentPal
                 // Like scheduled tasks, decode inside PowerShell and pass the actual
                 // prompt as a native argument. No model-side file-reading wrapper.
                 string visible=taskPrompt.Replace("\r\n","\n").Replace("\r","\n");
-                string arguments=QuickTaskLaunch.QuoteArgument(visible)+(sessionId==null?"":" --session-id "+QuickTaskLaunch.QuoteArgument(sessionId))+(settingsPath.Length==0?"":" --settings "+QuickTaskLaunch.QuoteArgument(settingsPath));
+                string arguments=QuickTaskLaunch.QuoteArgument(visible)+(sessionId==null?"":" --session-id "+QuickTaskLaunch.QuoteArgument(sessionId))+(settingsPath.Length==0?"":" --settings "+QuickTaskLaunch.QuoteArgument(settingsPath))+extraArguments;
                 bool batch=String.Equals(Path.GetExtension(command),".cmd",StringComparison.OrdinalIgnoreCase)||String.Equals(Path.GetExtension(command),".bat",StringComparison.OrdinalIgnoreCase);
                 if(batch&&visible.IndexOf('\n')>=0)
                 {
@@ -2916,6 +2917,7 @@ namespace AgentPal
         {
             closingPet = true;
             QuickTaskIndex.Stop();
+            QuickTaskBackground.Stop();
             artifactTravel.Reset();DisposeArtifactCanvas();
             DisposeFlightArtwork();
             DisposeWorkshop();

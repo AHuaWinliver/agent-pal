@@ -27,9 +27,15 @@ General controls language, startup, working directory and external-session monit
 
 ## Folder quick tasks
 
+### Interactive or native BG
+
+Interactive mode remains the default. For a single companion, enable **Native BG** in the task input window to create a background job owned by that companion's CLI. The CLI must support `--bg` and `agents --json --all`; unsupported versions show an error instead of silently switching modes. The visible preset and command retain their line break.
+
+Use the same CLI/profile with `claude agents --all` to find the job, or choose **Open conversation** in its AgentPal record to attach to the recorded native job. The creation terminal closes after successful dispatch; the native job continues. AgentPal records job/session IDs and lifecycle status while Claude owns the full dialogue. Restarting AgentPal restores monitoring. Profile snapshots stay in AgentPal's private state directory; original Claude settings are not modified.
+
 ### Automatic task index
 
-Completed folder tasks receive an AI title and short summary through the **global default** Claude executable and settings, independently of the companion that ran the task. This uses the configured model service. In Run history, search titles, summaries, folder paths, task IDs or native session IDs. **AI index** pauses/resumes automatic processing; **Regenerate summary** retries the selected task. Original transcripts remain available through the same record.
+Completed folder tasks receive an AI title and short summary through the **global default** Claude executable and settings, independently of the companion that ran the task. This uses the configured model service. In Run history, search titles, summaries, folder paths, task IDs, native job IDs or session IDs. **AI index** pauses/resumes automatic processing; **Regenerate summary** retries the selected task. Original transcripts remain available through the same record.
 
 The local `quick-task-index` folder under AgentPal's state directory contains per-task summaries, `index.json` and `index.md`. IDs come from AgentPal's original records. The model cannot change IDs. Only completed tasks are summarized; unchanged evidence is cached. Failed summaries retain the original record, retry at bounded intervals, and can be retried manually. The summary worker disables tools, limits turns and uses a separate non-persistent session. It does not execute the historical prompt or modify personal Claude settings.
 

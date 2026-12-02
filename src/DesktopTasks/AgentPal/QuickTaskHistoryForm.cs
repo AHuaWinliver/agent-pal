@@ -44,13 +44,14 @@ namespace AgentPal
         }
         private void Reload()
         {
+            QuickTaskBackground.Poll();
             var previous=runs.SelectedItem as QuickTaskRun;var items=QuickTaskRunStore.List(all.Checked?null:command);
-            string query=search.Text.Trim();if(query.Length>0)items.RemoveAll(run=>{var index=QuickTaskIndex.Read(run);return (index.Title+" "+index.Summary+" "+run.Id+" "+run.Session+" "+run.Directory+" "+run.Companion+" "+run.Prompt).IndexOf(query,StringComparison.OrdinalIgnoreCase)<0;});
+            string query=search.Text.Trim();if(query.Length>0)items.RemoveAll(run=>{var index=QuickTaskIndex.Read(run);return (index.Title+" "+index.Summary+" "+run.Id+" "+run.Session+" "+run.BackgroundJobId+" "+run.Directory+" "+run.Companion+" "+run.Prompt).IndexOf(query,StringComparison.OrdinalIgnoreCase)<0;});
             bool changed=items.Count!=runs.Items.Count;
             if(!changed)for(int i=0;i<items.Count;i++)if(items[i].Id!=((QuickTaskRun)runs.Items[i]).Id){changed=true;break;}
             refreshingList=true;
             if(changed){runs.BeginUpdate();runs.Items.Clear();foreach(var item in items)runs.Items.Add(item);int index=previous==null?-1:items.FindIndex(x=>x.Id==previous.Id);runs.SelectedIndex=items.Count==0?-1:Math.Max(0,index);runs.EndUpdate();}
-            else{for(int i=0;i<items.Count;i++){var old=(QuickTaskRun)runs.Items[i];old.Error=items[i].Error;old.TeamRun=items[i].TeamRun;}}
+            else{for(int i=0;i<items.Count;i++){var old=(QuickTaskRun)runs.Items[i];old.Error=items[i].Error;old.TeamRun=items[i].TeamRun;old.BackgroundJobId=items[i].BackgroundJobId;old.BackgroundStatus=items[i].BackgroundStatus;old.BackgroundFinished=items[i].BackgroundFinished;old.Session=items[i].Session;}}
             refreshingList=false;
             for(int i=0;i<items.Count;i++){var item=items[i];var synopsis=QuickTaskIndex.Read(item);string status=QuickTaskRunStore.Status(item),display=status+synopsis.Title+item.Directory+item.Started;string old;statuses[item.Id]=status;if(!rowText.TryGetValue(item.Id,out old)||old!=display){rowText[item.Id]=display;runs.Invalidate(runs.GetItemRectangle(i));}}RefreshDetail();
         }
