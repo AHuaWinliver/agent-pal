@@ -99,3 +99,6 @@ jobs:
         run: |
           ./tests/workshop-presentation-test.ps1
           ./tests/walking-arm-layers-test.ps1
+      - name: Reproducible Wukong single-hand staff and arm attachments
+        shell: pwsh
+        run: ./tests/wukong-staff-test.ps1

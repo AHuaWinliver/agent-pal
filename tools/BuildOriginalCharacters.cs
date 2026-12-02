@@ -165,7 +165,7 @@ internal static partial class BuildOriginalCharacters
         double t=phase*Math.PI*2; bool walk=state.StartsWith("running",StringComparison.Ordinal);
         float jump=state=="jumping"?(float)(-15*Math.Pow(Math.Sin(Math.PI*phase),2)):0;
         float bob=walk?(float)(Math.Cos(t*2)*.75):0;
-        float sway=walk?(float)(Math.Sin(t)*.9):0;
+        float sway=walk?(float)(Math.Sin(t)*.9):customCharacterId=="sun-wukong"&&state=="punching"?(float)Math.Sin(t)*2.5f:0;
         float breathing=!walk?(float)(Math.Sin(t)*.35):0;
         GraphicsState all=g.Save(); g.TranslateTransform(0,jump);
         // Stance soles stay on y=396. Body bob is compensated at the hip, not added to feet.
