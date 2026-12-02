@@ -191,7 +191,7 @@ namespace AgentPal
             taskCaption.Top+=130;inputCard.Top+=130;Confirm.Top+=130;cancel.Top+=130;shortcut.Top+=130;
             Controls.AddRange(new Control[]{avatar,heading,hint,pathCaption,path,taskCaption,inputCard,shortcut,Confirm,cancel});CancelButton=cancel;
             Controls.AddRange(new Control[]{presetCaption,PresetInput});
-            NativeBackground.Text=UiLanguage.IsEnglish?"Native BG (requires CLI support)":"原生 BG（需要 CLI 支持）";NativeBackground.Location=new Point(18,492);NativeBackground.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;NativeBackground.Visible=!pet.IsTeam&&submitBackground!=null;Controls.Add(NativeBackground);
+            NativeBackground.Text=UiLanguage.IsEnglish?"Native BG (requires CLI support)":"原生 BG（需要 CLI 支持）";NativeBackground.Location=new Point(18,468);NativeBackground.Anchor=AnchorStyles.Left|AnchorStyles.Bottom;NativeBackground.Visible=!pet.IsTeam&&submitBackground!=null;if(NativeBackground.Visible)inputCard.Height-=24;Controls.Add(NativeBackground);
             completion=new QuickTaskCompletionView(TaskInput,inputCard,directory,pet.IsTeam?null:pet.Id);
             Shown+=delegate{TaskInput.Focus();TaskInput.Select(TaskInput.TextLength,0);};
             FormClosed+=delegate{tips.Dispose();if(avatar.Image!=null)avatar.Image.Dispose();};
